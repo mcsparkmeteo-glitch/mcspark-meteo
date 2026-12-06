@@ -12,7 +12,7 @@ import requests
 # ==============================================================================
 # CONFIGURAZIONE
 # ==============================================================================
-BASE_DIR = Path(r"C:\Users\simon\Documenti\medie climatiche\clima")
+BASE_DIR = Path(__file__).resolve().parent
 JSON_FILE = BASE_DIR / "IPRATO80_2023-01-01_oggi_daily.json"
 ENV_FILE = BASE_DIR / ".env"
 LOGO_FILE = BASE_DIR / "unnamed.jpg"
