@@ -32,10 +32,11 @@ FONTE_DATI = (
     "Dati: Protezione Civile, WeatherAPI & Forecast Models (GFS/ECMWF/ICON)"
 )
 FILE_LOGO_LOCAL = "unnamed.jpg"
+URL_DPC_UFFICIALE = "https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/"
 
 ora_italiana = datetime.now(zoneinfo.ZoneInfo("Europe/Rome"))
 STRINGA_AGGIORNAMENTO = ora_italiana.strftime(
-    "Aggiornato il: %d/%m/%Y alle %H:%M"
+    "Aggiornato il: %d/%m/%Y alle %H:%M (aggiornamento programmato)"
 )
 
 print(
@@ -80,7 +81,7 @@ def ottieni_allerta_dpc_spaziale(lat_float, lon_float, data_target_str):
         else:
             data_target = datetime.strptime(data_clean, "%Y-%m-%d").date()
 
-        oggi = datetime.now().date()
+        oggi = datetime.now(zoneinfo.ZoneInfo("Europe/Rome")).date()
         diff_giorni = (data_target - oggi).days
     except Exception:
         diff_giorni = 0
@@ -88,7 +89,7 @@ def ottieni_allerta_dpc_spaziale(lat_float, lon_float, data_target_str):
     if diff_giorni not in [0, 1]:
         return "transparent", "VERDE"
 
-    cache_key = f"dpc_geojson_{datetime.now().strftime('%Y%m%d_%H')}"
+    cache_key = f"dpc_geojson_{datetime.now(zoneinfo.ZoneInfo('Europe/Rome')).strftime('%Y%m%d_%H')}"
 
     if cache_key not in CACHE_GEOJSON_DPC:
         geojson_data = None
@@ -223,7 +224,7 @@ def tabella_regionale_pioggia(regione_nome, dati_tabelle_regionali):
             "ARANCIONE",
             "GIALLO",
         ]:
-            badge_allerta = " <span title='Allerta Protezione Civile' style='font-size:12px;'>⚠️</span>"
+            badge_allerta = f" <a href='{URL_DPC_UFFICIALE}' target='_blank' rel='noopener' title='Allerta Protezione Civile ({nome_dpc})' style='text-decoration:none; font-size:12px;'>⚠️</a>"
         elif instab.get("allerta") == "rosso":
             badge_allerta = " <span title='Rischio Temporali Forti' style='font-size:12px;'>⚠️⚡</span>"
         elif instab.get("allerta") == "giallo":
@@ -267,7 +268,7 @@ def tabella_regionale_temperatura(regione_nome, dati_tabelle_regionali):
         fulmini = " ⚡" if d["fulmini"] else ""
         bg_color_t14 = d["t14"]["bg"]
         t7_html = f"<b>{d['t7']['media']}°C</b><br><span style='font-size:10px; color:#64748b;'>DP: {d['t7'].get('dp', 'N/D')}°C</span>"
-        t14_html = f"<b>{d['t14']['media']}</b><br><span style='font-size:10px; color:#64748b;'>DP: {d['t14'].get('dp', 'N/D')}°C</span>"
+        t14_html = f"<b>{d['t14']['media'].replace(' °C', '')}°C</b><br><span style='font-size:10px; color:#64748b;'>DP: {d['t14'].get('dp', 'N/D')}°C</span>"
         t22_html = f"<b>{d['t22']['media']}°C</b><br><span style='font-size:10px; color:#64748b;'>DP: {d['t22'].get('dp', 'N/D')}°C</span>"
 
         html += (
@@ -315,12 +316,12 @@ def tabella_regionale_smog(regione_nome, dati_tabelle_regionali):
     html = (
         f"<div class='scheda-meteo s-smog' style='display:none;'>"
         f"<h3 style='margin:0 0 10px 0; color:#7c3aed; border-bottom:2px solid #7c3aed; "
-        f"padding-bottom:5px; font-size:14px; text-align:center;'>{regione_nome}: Qualità dell'Aria</h3>"
+        f"padding-bottom:5px; font-size:14px; text-align:center;'>{regione_nome}: Qualità dell'Aria (PM10)</h3>"
         "<table style='width:100%; border-collapse:collapse; text-align:center; font-size:12px; "
         "border:1px solid #e2e8f0; margin-top: 6px;'>"
-        "<tr style='background-color:#f1f5f9; font-weight:bold; height:34px; color:#334155;'>"
-        "<th style='width:50%; padding: 4px;'>Provincia</th>"
-        "<th style='width:50%; padding: 4px;'>Qualità</th>"
+        "<tr style='background-color:#f1f5f9; font-weight:bold; height:34px; font-size:11px; color:#334155;'>"
+        "<th style='width:38%; padding: 4px;'>Provincia</th>"
+        "<th colspan='2' style='width:62%; padding: 4px;'>PM10 (µg/m³) · Stima</th>"
         "</tr>"
     )
     for p_nome, d in dati_tabelle_regionali.get(regione_nome, {}).items():
@@ -380,7 +381,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         dati_tabelle_regionali[regione] = {}
 
         for p in elenco:
-            time.sleep(0.1)
+            time.sleep(0.15)
             nome_provincia = p["nome"]
             lat_float = float(p["lat"])
             lon_float = float(p["lon"])
@@ -411,7 +412,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     "http://api.weatherapi.com/v1/forecast.json?"
                     f"key={API_KEY}&q={lat_float},{lon_float}&days=3&aqi=yes&alerts=yes"
                 )
-                res = session.get(url, timeout=10).json()
+                res = session.get(url, timeout=20).json()
 
                 if colore_allerta == "transparent" and day_index <= 1:
                     colore_allerta = estrai_colore_allerta_weatherapi(
@@ -449,37 +450,55 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     f"&models=gfs_seamless,icon_seamless,ecmwf_ifs025"
                     f"&timezone=Europe/Rome"
                 )
-                res_m = session.get(url_models, timeout=10).json()
+                res_m = session.get(url_models, timeout=25).json()
                 daily_m = res_m.get("daily", {})
                 hourly_m = res_m.get("hourly", {})
 
-                def safe_get(arr, idx, default=0.0):
+                def safe_get(arr, idx, default=None):
                     if arr and idx < len(arr) and arr[idx] is not None:
                         return float(arr[idx])
                     return default
 
-                dp7_m = dp14_m = dp22_m = 0.0
+                dp7_m = round(base_t7 - 2.0, 1)
+                dp14_m = round(base_t14 - 2.0, 1)
+                dp22_m = round(base_t22 - 2.0, 1)
+
                 if hourly_m:
                     idx_7 = (day_index * 24) + 7
                     idx_14 = (day_index * 24) + 14
                     idx_22 = (day_index * 24) + 22
-                    for idx, key in [
-                        (idx_7, "dp7"),
-                        (idx_14, "dp14"),
-                        (idx_22, "dp22"),
+                    for idx, key, t_ref in [
+                        (idx_7, "dp7", base_t7),
+                        (idx_14, "dp14", base_t14),
+                        (idx_22, "dp22", base_t22),
                     ]:
-                        dp_gfs = safe_get(
-                            hourly_m.get("dew_point_2m_gfs_seamless"), idx, 0.0
-                        )
-                        dp_icon = safe_get(
-                            hourly_m.get("dew_point_2m_icon_seamless"),
-                            idx,
-                            0.0,
-                        )
-                        dp_ecmwf = safe_get(
-                            hourly_m.get("dew_point_2m_ecmwf_ifs025"), idx, 0.0
-                        )
-                        val_dp = round((dp_gfs + dp_icon + dp_ecmwf) / 3.0, 1)
+                        dp_vals = [
+                            v
+                            for v in [
+                                safe_get(hourly_m.get("dew_point_2m_gfs_seamless"), idx),
+                                safe_get(hourly_m.get("dew_point_2m_icon_seamless"), idx),
+                                safe_get(hourly_m.get("dew_point_2m_ecmwf_ifs025"), idx),
+                            ]
+                            if v is not None
+                        ]
+                        t_mod_vals = [
+                            v
+                            for v in [
+                                safe_get(hourly_m.get("temperature_2m_gfs_seamless"), idx),
+                                safe_get(hourly_m.get("temperature_2m_icon_seamless"), idx),
+                                safe_get(hourly_m.get("temperature_2m_ecmwf_ifs025"), idx),
+                            ]
+                            if v is not None
+                        ]
+                        if dp_vals:
+                            val_dp = sum(dp_vals) / len(dp_vals)
+                            # Limite fisico: il punto di rugiada non può superare la temperatura dell'aria
+                            tetto_temp = min(t_ref, min(t_mod_vals)) if t_mod_vals else t_ref
+                            val_dp = min(val_dp, tetto_temp)
+                            val_dp = round(val_dp, 1)
+                        else:
+                            val_dp = round(min(t_ref - 2.0, t_ref), 1)
+
                         if key == "dp7":
                             dp7_m = val_dp
                         elif key == "dp14":
@@ -513,7 +532,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                         elif cape_max >= 300 or li_min <= -1.0 or ha_fulmini:
                             livello_allerta_instabilita = "giallo"
 
-                    # Calcolo precipitazioni sommando le 24 ore orarie per ogni modello
                     prec_gfs = prec_icon = prec_ecmwf = 0.0
                     arr_gfs = hourly_m.get("precipitation_gfs_seamless", [])
                     arr_icon = hourly_m.get("precipitation_icon_seamless", [])
@@ -529,65 +547,28 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     prec_media = round((prec_gfs + prec_icon + prec_ecmwf) / 3.0, 1)
 
                 if daily_m:
-                    snow_gfs = safe_get(
-                        daily_m.get("snowfall_sum_gfs_seamless"),
-                        day_index,
-                        0.0,
-                    )
-                    snow_icon = safe_get(
-                        daily_m.get("snowfall_sum_icon_seamless"),
-                        day_index,
-                        0.0,
-                    )
-                    snow_ecmwf = safe_get(
-                        daily_m.get("snowfall_sum_ecmwf_ifs025"),
-                        day_index,
-                        0.0,
-                    )
-                    snow_media = round(
-                        (snow_gfs + snow_icon + snow_ecmwf) / 3.0, 1
-                    )
+                    snow_gfs = safe_get(daily_m.get("snowfall_sum_gfs_seamless"), day_index, 0.0)
+                    snow_icon = safe_get(daily_m.get("snowfall_sum_icon_seamless"), day_index, 0.0)
+                    snow_ecmwf = safe_get(daily_m.get("snowfall_sum_ecmwf_ifs025"), day_index, 0.0)
+                    snow_media = round((snow_gfs + snow_icon + snow_ecmwf) / 3.0, 1)
 
-                    wind_gfs = safe_get(
-                        daily_m.get("wind_speed_10m_max_gfs_seamless"),
-                        day_index,
-                        10.0,
-                    )
-                    wind_icon = safe_get(
-                        daily_m.get("wind_speed_10m_max_icon_seamless"),
-                        day_index,
-                        10.0,
-                    )
-                    wind_ecmwf = safe_get(
-                        daily_m.get("wind_speed_10m_max_ecmwf_ifs025"),
-                        day_index,
-                        10.0,
-                    )
-                    wind_media = round(
-                        (wind_gfs + wind_icon + wind_ecmwf) / 3.0, 1
-                    )
+                    wind_gfs = safe_get(daily_m.get("wind_speed_10m_max_gfs_seamless"), day_index, 10.0)
+                    wind_icon = safe_get(daily_m.get("wind_speed_10m_max_icon_seamless"), day_index, 10.0)
+                    wind_ecmwf = safe_get(daily_m.get("wind_speed_10m_max_ecmwf_ifs025"), day_index, 10.0)
+                    wind_media = round((wind_gfs + wind_icon + wind_ecmwf) / 3.0, 1)
 
-                    gust_gfs = safe_get(
-                        daily_m.get("wind_gusts_10m_max_gfs_seamless"),
-                        day_index,
-                        10.0,
-                    )
-                    gust_icon = safe_get(
-                        daily_m.get("wind_gusts_10m_max_icon_seamless"),
-                        day_index,
-                        10.0,
-                    )
-                    gust_ecmwf = safe_get(
-                        daily_m.get("wind_gusts_10m_max_ecmwf_ifs025"),
-                        day_index,
-                        10.0,
-                    )
-                    gust_media = round(
-                        (gust_gfs + gust_icon + gust_ecmwf) / 3.0, 1
-                    )
+                    gust_gfs = safe_get(daily_m.get("wind_gusts_10m_max_gfs_seamless"), day_index, 10.0)
+                    gust_icon = safe_get(daily_m.get("wind_gusts_10m_max_icon_seamless"), day_index, 10.0)
+                    gust_ecmwf = safe_get(daily_m.get("wind_gusts_10m_max_ecmwf_ifs025"), day_index, 10.0)
+                    gust_media = round((gust_gfs + gust_icon + gust_ecmwf) / 3.0, 1)
 
             except Exception as e:
                 print(f"⚠️ Errore API per {nome_provincia}: {e}")
+
+            # Salvaguardia finale anche in caso di eccezione API
+            dp7_m = min(dp7_m, round(base_t7, 1))
+            dp14_m = min(dp14_m, round(base_t14, 1))
+            dp22_m = min(dp22_m, round(base_t22, 1))
 
             if percentuale_nuvole <= 20:
                 icona_cielo, testo_cielo = "☀️", "Sereno"
@@ -598,15 +579,18 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             else:
                 icona_cielo, testo_cielo = "☁️☁️", "Coperto"
 
-            giudizio_smog = (
-                "Buona"
-                if base_pm10 < 20
-                else (
-                    "Discreta"
-                    if base_pm10 < 40
-                    else ("Mediocre" if base_pm10 < 60 else "Scadente")
-                )
-            )
+            # Soglie PM10 allineate al limite giornaliero UE di 50 µg/m³
+            if base_pm10 <= 20:
+                giudizio_smog = "Buona"
+            elif base_pm10 <= 35:
+                giudizio_smog = "Discreta"
+            elif base_pm10 <= 50:
+                giudizio_smog = "Moderata"
+            elif base_pm10 <= 100:
+                giudizio_smog = "Scadente"
+            else:
+                giudizio_smog = "Critica"
+
             giudizio_uv = (
                 "Basso"
                 if base_uv < 3
@@ -704,6 +688,63 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     )
                 )
 
+            # Calcolo colori per tutti i layer della singola provincia
+            hex_p = (
+                "001d58"
+                if val_pioggia_mappa >= 15
+                else (
+                    "225ea8"
+                    if val_pioggia_mappa >= 5
+                    else "41b6c4" if val_pioggia_mappa >= 1 else "a1dab4"
+                )
+            )
+
+            # Scala termica graduata adatta a tutte le stagioni
+            if t14_m <= 0:
+                hex_t = "4575b4"
+            elif t14_m <= 5:
+                hex_t = "41b6c4"
+            elif t14_m <= 10:
+                hex_t = "66bd63"
+            elif t14_m <= 15:
+                hex_t = "1a9850"
+            elif t14_m <= 22:
+                hex_t = "fee08b"
+            elif t14_m <= 28:
+                hex_t = "f46d43"
+            else:
+                hex_t = "d73027"
+
+            hex_w = (
+                "d73027"
+                if val_vento_mappa >= 65
+                else (
+                    "f46d43"
+                    if val_vento_mappa >= 45
+                    else "fee090" if val_vento_mappa >= 25 else "e0f3f8"
+                )
+            )
+
+            hex_s = (
+                "d73027"
+                if base_pm10 > 100
+                else (
+                    "f46d43"
+                    if base_pm10 > 50
+                    else "fee08b" if base_pm10 > 20 else "66bd63"
+                )
+            )
+
+            hex_uv = (
+                "66bd63"
+                if base_uv < 3
+                else (
+                    "fee08b"
+                    if base_uv < 6
+                    else "f46d43" if base_uv < 8 else "d73027"
+                )
+            )
+
             info = {
                 "nome": nome_provincia,
                 "tipo": "capoluogo",
@@ -713,6 +754,11 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                 "fulmini": ha_fulmini,
                 "colore_allerta": colore_allerta,
                 "allerta_dpc_nome": nome_allerta_dpc,
+                "hex_p": hex_p,
+                "hex_t": hex_t,
+                "hex_w": hex_w,
+                "hex_s": hex_s,
+                "hex_uv": hex_uv,
                 "instabilita": {
                     "cape_max": cape_max,
                     "lifted_index": li_min,
@@ -826,7 +872,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             "&forecast_days=3&timezone=Europe/Rome"
         )
         try:
-            res_marine = session.get(url_marine, timeout=10).json()
+            res_marine = session.get(url_marine, timeout=20).json()
             if "hourly" in res_marine:
                 hourly = res_marine["hourly"]
                 idx = (day_index * 24) + 14
@@ -914,95 +960,25 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             popup=folium.Popup(popup_html, max_width=250),
         ).add_to(map_italia)
 
-    # Layer cerchi province
+    # 1 singolo cerchio per provincia aggiornato dinamicamente in JS
     for d in dati_render_mappa:
         raggio_mappa = 15000
-        hex_p = (
-            "001d58"
-            if d["pioggia"]["val_media"] >= 15
-            else (
-                "225ea8"
-                if d["pioggia"]["val_media"] >= 5
-                else "41b6c4" if d["pioggia"]["val_media"] >= 1 else "a1dab4"
-            )
-        )
         folium.Circle(
             location=[d["lat"], d["lon"]],
             radius=raggio_mappa,
             color="transparent",
             weight=0,
             fill=True,
-            fill_opacity=0.7,
-            className=f"v-filtro v-pioggia sfumatura-{hex_p}",
-        ).add_to(map_italia)
-
-        t_val = d["t14"]["val_media"]
-        hex_t = (
-            "d73027"
-            if t_val >= 28
-            else (
-                "f46d43"
-                if t_val >= 22
-                else "fee08b" if t_val >= 15 else "1a9850"
-            )
-        )
-        folium.Circle(
-            location=[d["lat"], d["lon"]],
-            radius=raggio_mappa,
-            color="transparent",
-            weight=0,
-            fill=True,
-            fill_opacity=0.7,
-            className=f"v-filtro v-temp sfumatura-{hex_t}",
-        ).add_to(map_italia)
-
-        hex_w = (
-            "d73027"
-            if d["vento"]["val_media"] >= 25
-            else "fee090" if d["vento"]["val_media"] >= 10 else "e0f3f8"
-        )
-        folium.Circle(
-            location=[d["lat"], d["lon"]],
-            radius=raggio_mappa,
-            color="transparent",
-            weight=0,
-            fill=True,
-            fill_opacity=0.7,
-            className=f"v-filtro v-vento sfumatura-{hex_w}",
-        ).add_to(map_italia)
-
-        hex_s = (
-            "f46d43"
-            if d["smog"]["valore"] >= 40
-            else "fee08b" if d["smog"]["valore"] >= 20 else "66bd63"
-        )
-        folium.Circle(
-            location=[d["lat"], d["lon"]],
-            radius=raggio_mappa,
-            color="transparent",
-            weight=0,
-            fill=True,
-            fill_opacity=0.7,
-            className=f"v-filtro v-smog sfumatura-{hex_s}",
-        ).add_to(map_italia)
-
-        hex_uv = (
-            "66bd63"
-            if d["uv"]["valore"] < 3
-            else (
-                "fee08b"
-                if d["uv"]["valore"] < 6
-                else "f46d43" if d["uv"]["valore"] < 8 else "d73027"
-            )
-        )
-        folium.Circle(
-            location=[d["lat"], d["lon"]],
-            radius=raggio_mappa,
-            color="transparent",
-            weight=0,
-            fill=True,
-            fill_opacity=0.7,
-            className=f"v-filtro v-uv sfumatura-{hex_uv}",
+            fill_opacity=0.75,
+            className=(
+                f"cerchio-prov "
+                f"c-pioggia-{d['hex_p']} "
+                f"c-temp-{d['hex_t']} "
+                f"c-vento-{d['hex_w']} "
+                f"c-smog-{d['hex_s']} "
+                f"c-uv-{d['hex_uv']} "
+                f"sfumatura-{d['hex_p']}"
+            ),
         ).add_to(map_italia)
 
     blocchi_html_tabelle = ""
@@ -1046,7 +1022,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
     class_act_1 = "active" if day_index == 1 else ""
     class_act_2 = "active" if day_index == 2 else ""
 
-    # INTERFACCIA CSS & JS "WINDY STYLE" MOBILE-FIRST (AVVOLTA IN {% raw %} ... {% endraw %} PER EVITARE ERRORI JINJA2)
     interfaccia_windy_html = f"""
     {{% raw %}}
     <style>
@@ -1058,8 +1033,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             touch-action: manipulation !important;
             cursor: pointer !important;
         }}
-        .v-filtro {{ opacity: 0 !important; pointer-events: none !important; transition: opacity 0.25s ease; }}
-        .v-attivo {{ opacity: 0.75 !important; pointer-events: none !important; }}
 
         .sfumatura-a1dab4 {{ fill: url(#grad-a1dab4) !important; }} .sfumatura-41b6c4 {{ fill: url(#grad-41b6c4) !important; }}
         .sfumatura-225ea8 {{ fill: url(#grad-225ea8) !important; }} .sfumatura-001d58 {{ fill: url(#grad-001d58) !important; }}
@@ -1068,7 +1041,25 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         .sfumatura-e0f3f8 {{ fill: url(#grad-e0f3f8) !important; }} .sfumatura-fee090 {{ fill: url(#grad-fee090) !important; }}
         .sfumatura-66bd63 {{ fill: url(#grad-66bd63) !important; }} .sfumatura-4575b4 {{ fill: url(#grad-4575b4) !important; }}
 
-        /* BARRA SUPERIORE (HEADER GLASSMORPHISM) */
+        #avviso-data-bollettino {{
+            display: none;
+            position: fixed !important;
+            top: 66px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #f87171;
+            border-radius: 10px;
+            padding: 6px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            z-index: 100004 !important;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            max-width: 92vw;
+            text-align: center;
+        }}
+
         #windy-header {{
             position: fixed !important;
             top: 0 !important; left: 0 !important; right: 0 !important;
@@ -1111,7 +1102,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
         }}
 
-        /* DESKTOP SIDEBARS & PANELS */
         #sidebar-tabelle-mcspark {{
             position: fixed !important;
             bottom: 20px !important; left: 20px !important;
@@ -1145,7 +1135,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             border-radius: 16px !important;
             z-index: 9999 !important;
             padding: 12px 16px !important;
-            width: 180px !important;
+            width: 210px !important;
             box-shadow: 0 10px 30px rgba(0,0,0,0.2) !important;
             font-size: 11px;
             border: 1px solid rgba(0,0,0,0.08);
@@ -1155,17 +1145,13 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
         .legenda-titolo {{ font-weight: bold; font-size: 11px; color: #1e293b; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; text-align: center; }}
         .legenda-riga {{ display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: #334155; }}
-        .pallino-legenda {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; }}
+        .pallino-legenda {{ width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }}
         .opzione-radio {{ display: flex; align-items: center; gap: 8px; margin-bottom: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: #334155; }}
 
-        /* ========================================================= */
-        /* MOBILE FIRST WINDY BOTTOM SHEETS (<= 768px)               */
-        /* ========================================================= */
         @media (max-width: 768px) {{
             #windy-header h1 {{ font-size: 14px !important; }}
             .windy-day-selector a {{ padding: 4px 8px !important; font-size: 11px !important; }}
 
-            /* BARRA MOBILE IN BASSO STILE APP (OTTIMIZZATA FIREFOX & CHROME) */
             .mobile-nav-bar {{
                 display: flex !important;
                 position: fixed !important;
@@ -1196,7 +1182,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             .mobile-nav-btn.active {{ color: #38bdf8 !important; }}
             .mobile-nav-btn span {{ font-size: 16px !important; margin-bottom: 2px !important; }}
 
-            /* BOTTOM SHEETS FLUIDI E SCIVOLATI DAL BASSO */
             #sidebar-tabelle-mcspark, #pannello-meteo-pulsanti, #pannello-regioni-mobile, #legenda-mappa-mcspark {{
                 position: fixed !important;
                 top: auto !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
@@ -1251,7 +1236,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             }}
 
             .wrapper-footer-mobile {{ bottom: 75px !important; }}
-            .logo-mcspark-mobile {{ bottom: 110px !important; width: 45px !important; }}
+            .logo-mcspark-mobile {{ top: 104px !important; bottom: auto !important; left: 12px !important; width: 44px !important; }}
         }}
     </style>
 
@@ -1269,6 +1254,8 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         <radialGradient id="grad-66bd63"><stop offset="0%" stop-color="#66bd63" stop-opacity="0.8"/><stop offset="100%" stop-color="#66bd63" stop-opacity="0"/></radialGradient>
         <radialGradient id="grad-4575b4"><stop offset="0%" stop-color="#4575b4" stop-opacity="0.85"/><stop offset="100%" stop-color="#4575b4" stop-opacity="0"/></radialGradient>
     </defs></svg>
+
+    <div id="avviso-data-bollettino"></div>
 
     <!-- HEADER SUPERIORE -->
     <div id="windy-header">
@@ -1304,14 +1291,14 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         <label class="opzione-radio"><input type="radio" name="filtro-global" value="pioggia" checked>🌧️ Pioggia e Cielo 24h</label>
         <label class="opzione-radio"><input type="radio" name="filtro-global" value="temp">🌡️ Temperature (07-14-22)</label>
         <label class="opzione-radio"><input type="radio" name="filtro-global" value="vento">💨 Vento e Raffiche</label>
-        <label class="opzione-radio"><input type="radio" name="filtro-global" value="smog">😷 Qualità dell'Aria (Smog)</label>
+        <label class="opzione-radio"><input type="radio" name="filtro-global" value="smog">😷 Qualità dell'Aria (PM10)</label>
         <label class="opzione-radio"><input type="radio" name="filtro-global" value="uv">☀️ Indice UV</label>
         
         <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; position: relative;">
             <label for="cercaProvincia" style="font-weight: bold; font-size: 12px; color: #1e293b; display: block; margin-bottom: 6px;">
                 🔍 Cerca provincia
             </label>
-            <input type="text" id="cercaProvincia" placeholder="Es. Torino, Roma, Napoli..." autocomplete="off"
+            <input type="text" id="cercaProvincia" placeholder="Es. Torino, Reggio, Roma..." autocomplete="off"
                    style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; outline: none; color: #1e293b; background: #f8fafc;">
             <div id="boxSuggerimenti" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #cbd5e1; border-radius: 8px; max-height: 150px; overflow-y: auto; z-index: 100005; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"></div>
         </div>
@@ -1327,19 +1314,18 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         </div>
     </div>
 
-    <!-- LEGENDA -->
+    <!-- LEGENDA DINAMICA -->
     <div id="legenda-mappa-mcspark">
         <div class="sheet-handle"></div>
         <button class="btn-chiudi-sheet" onclick="chiudiTuttiSheets()">✕</button>
-        <div class="legenda-titolo">🎨 Legenda & Allerte</div>
-        <div class="legenda-riga"><span class="pallino-legenda" style="background:#ff4d4d;"></span> <b>Allerta Rossa</b></div>
-        <div class="legenda-riga"><span class="pallino-legenda" style="background:#ff9933;"></span> <b>Allerta Arancione</b></div>
-        <div class="legenda-riga"><span class="pallino-legenda" style="background:#ffff66;"></span> <b>Allerta Gialla</b></div>
-        <div class="legenda-riga"><span style="font-size:12px;">⚠️⚡</span> <b>Temporali</b></div>
-        <div class="legenda-riga"><span style="font-size:12px;">❄️</span> <b>Neve</b></div>
+        <div id="legenda-contenuto-dinamico"></div>
+        <div style="margin-top:8px; padding-top:6px; border-top:1px solid #e2e8f0; font-size:10px; color:#475569; line-height:1.35;">
+            <div><b>Allerte DPC:</b> <span class="pallino-legenda" style="background:#ffff66; width:8px; height:8px;"></span> Gialla · <span class="pallino-legenda" style="background:#ff9933; width:8px; height:8px;"></span> Arancione · <span class="pallino-legenda" style="background:#ff4d4d; width:8px; height:8px;"></span> Rossa</div>
+            <div style="margin-top:2px;"><a href="https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" target="_blank" rel="noopener" style="color:#0284c7; font-weight:bold; text-decoration:none;">Fonte: Protezione Civile ↗</a></div>
+        </div>
     </div>
 
-    <!-- DOCK DI NAVIGAZIONE INFERIORE MOBILE -->
+   <!-- DOCK DI NAVIGAZIONE INFERIORE MOBILE -->
     <div class="mobile-nav-bar">
         <button class="mobile-nav-btn" onclick="toggleSheet('pannello-meteo-pulsanti')">
             <span>🎨</span>Filtri
@@ -1354,33 +1340,117 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             <span>⚠️</span>Legenda
         </button>
     </div>
-
+    {{% endraw %}}
+    """ + r"""
+    {% raw %}
     <script>
     var filtroAttuale = 'pioggia';
     var ultimaRegioneAperta = null;
 
-    function chiudiTuttiSheets() {{
-        ['sidebar-tabelle-mcspark', 'pannello-meteo-pulsanti', 'pannello-regioni-mobile', 'legenda-mappa-mcspark'].forEach(id => {{
+    var LEGENDE_STRATI = {
+        pioggia: {
+            titolo: '🌧️ Precipitazioni 24h & Neve',
+            voci: [
+                {col: '#a1dab4', txt: '< 1 mm (Assente / Deboli)'},
+                {col: '#41b6c4', txt: '1 – 5 mm'},
+                {col: '#225ea8', txt: '5 – 15 mm'},
+                {col: '#001d58', txt: '≥ 15 mm (Piogge diffuse)'},
+                {col: '#e0f7fa', txt: '❄️ Neve (≥ 2 modelli)'}
+            ]
+        },
+        temp: {
+            titolo: '🌡️ Temperatura (ore 14:00)',
+            voci: [
+                {col: '#4575b4', txt: '≤ 0 °C (Gelo / Freddo intenso)'},
+                {col: '#41b6c4', txt: '0,1 – 5 °C'},
+                {col: '#66bd63', txt: '5,1 – 10 °C'},
+                {col: '#1a9850', txt: '10,1 – 15 °C'},
+                {col: '#fee08b', txt: '15,1 – 22 °C'},
+                {col: '#f46d43', txt: '22,1 – 28 °C'},
+                {col: '#d73027', txt: '> 28 °C (Caldo intenso)'}
+            ]
+        },
+        vento: {
+            titolo: '💨 Raffiche di Vento (km/h)',
+            voci: [
+                {col: '#e0f3f8', txt: '< 25 km/h'},
+                {col: '#fee090', txt: '25 – 44 km/h'},
+                {col: '#f46d43', txt: '45 – 64 km/h (Vento forte)'},
+                {col: '#d73027', txt: '≥ 65 km/h (Burrasca)'}
+            ]
+        },
+        smog: {
+            titolo: '😷 Qualità Aria PM10 (µg/m³)',
+            voci: [
+                {col: '#66bd63', txt: '≤ 20 µg/m³ (Buona)'},
+                {col: '#fee08b', txt: '21 – 35 µg/m³ (Discreta)'},
+                {col: '#f46d43', txt: '36 – 50 µg/m³ (Moderata)'},
+                {col: '#d73027', txt: '> 50 µg/m³ (Oltre limite 50)'}
+            ]
+        },
+        uv: {
+            titolo: '☀️ Indice UV Massimo',
+            voci: [
+                {col: '#66bd63', txt: '< 3 (Basso)'},
+                {col: '#fee08b', txt: '3 – 5,9 (Moderato)'},
+                {col: '#f46d43', txt: '6 – 7,9 (Alto)'},
+                {col: '#d73027', txt: '≥ 8 (Molto alto)'}
+            ]
+        }
+    };
+
+    function aggiornaLegendaStrato(valoreFiltro) {
+        var box = document.getElementById('legenda-contenuto-dinamico');
+        if (!box) return;
+        var cfg = LEGENDE_STRATI[valoreFiltro] || LEGENDE_STRATI.pioggia;
+        var html = '<div class="legenda-titolo">' + cfg.titolo + '</div>';
+        cfg.voci.forEach(function(v) {
+            html += '<div class="legenda-riga"><span class="pallino-legenda" style="background:' + v.col + '; border:1px solid rgba(0,0,0,0.15);"></span> <span>' + v.txt + '</span></div>';
+        });
+        box.innerHTML = html;
+    }
+
+    function verificaDataAggiornamento() {
+        var banner = document.getElementById('avviso-data-bollettino');
+        if (!banner) return;
+        var bodyText = document.body.innerText || '';
+        var match = bodyText.match(/Aggiornato il:\s*(\d{2})\/(\d{2})\/(\d{4})/);
+        if (!match) return;
+        var g = parseInt(match[1], 10);
+        var m = parseInt(match[2], 10) - 1;
+        var a = parseInt(match[3], 10);
+        var dataAgg = new Date(a, m, g);
+        var oggi = new Date();
+        oggi.setHours(0, 0, 0, 0);
+        dataAgg.setHours(0, 0, 0, 0);
+        if (dataAgg.getTime() !== oggi.getTime()) {
+            banner.textContent = '⚠️ Attenzione: l\'ultimo aggiornamento disponibile è del ' + match[1] + '/' + match[2] + '/' + match[3] + ' (non coincide con la data odierna).';
+            banner.style.display = 'block';
+        }
+    }
+
+    function chiudiTuttiSheets() {
+        ['sidebar-tabelle-mcspark', 'pannello-meteo-pulsanti', 'pannello-regioni-mobile', 'legenda-mappa-mcspark'].forEach(function(id) {
             var el = document.getElementById(id);
             if(el) el.classList.remove('sheet-aperto');
-        }});
-    }}
+        });
+    }
 
-    function toggleSheet(idSheet) {{
+    function toggleSheet(idSheet) {
         var target = document.getElementById(idSheet);
-        var eraAperto = target.classList.contains('sheet-aperto');
+        var eraAperto = target && target.classList.contains('sheet-aperto');
         chiudiTuttiSheets();
-        if(!eraAperto && target) {{
+        if(!eraAperto && target) {
             target.classList.add('sheet-aperto');
-        }}
-    }}
+        }
+    }
 
-    function selezionaRegioneDaMobile(idReg) {{
+    function selezionaRegioneDaMobile(idReg) {
         chiudiTuttiSheets();
         mostraRegioneLaterale(idReg);
-    }}
+    }
 
-    function mostraRegione(idRegione) {{
+    function mostraRegione(idRegione) {
         if (!idRegione) return;
         if (idRegione.startsWith('box-regione-')) idRegione = idRegione.replace('box-regione-', '');
         ultimaRegioneAperta = idRegione;
@@ -1391,173 +1461,209 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         if (contAttivo) contAttivo.style.display = 'block';
 
         var tuttiIBox = document.getElementsByClassName('gruppo-regione-tabella');
-        for (var i = 0; i < tuttiIBox.length; i++) {{
+        for (var i = 0; i < tuttiIBox.length; i++) {
             tuttiIBox[i].style.display = 'none';
-        }}
+        }
 
         var boxAttivo = document.getElementById('box-regione-' + idRegione);
-        if (boxAttivo) {{
+        if (boxAttivo) {
             boxAttivo.style.display = 'block';
             var tutteLeSchede = boxAttivo.getElementsByClassName('scheda-meteo');
-            for (var j = 0; j < tutteLeSchede.length; j++) {{
+            for (var j = 0; j < tutteLeSchede.length; j++) {
                 tutteLeSchede[j].style.display = 'none';
-            }}
+            }
             var schedeDaMostrare = boxAttivo.getElementsByClassName('s-' + filtroAttuale);
-            for (var k = 0; k < schedeDaMostrare.length; k++) {{
+            for (var k = 0; k < schedeDaMostrare.length; k++) {
                 schedeDaMostrare[k].style.display = 'block';
-            }}
-        }}
-    }}
+            }
+        }
+    }
 
-    function mostraRegioneLaterale(idRegione) {{
+    function mostraRegioneLaterale(idRegione) {
         var inputElem = document.getElementById("cercaProvincia");
         if (inputElem) inputElem.value = "";
         var righe = document.querySelectorAll(".gruppo-regione-tabella tr");
-        righe.forEach(function(r) {{ r.style.display = ""; }});
+        righe.forEach(function(r) { r.style.display = ""; });
 
         mostraRegione(idRegione);
 
-        if (window.innerWidth <= 768) {{
+        if (window.innerWidth <= 768) {
             toggleSheet('sidebar-tabelle-mcspark');
-        }}
-    }}
+        }
+    }
 
-    function aggiornaMappaEInvolucri(valoreFiltro) {{
+    function aggiornaMappaEInvolucri(valoreFiltro) {
         filtroAttuale = valoreFiltro;
-        var tuttiIFiltri = document.getElementsByClassName('v-filtro');
-        for (var i = 0; i < tuttiIFiltri.length; i++) {{
-            tuttiIFiltri[i].classList.remove('v-attivo');
-        }}
-        var filtriDaAttivare = document.getElementsByClassName('v-' + valoreFiltro);
-        for (var j = 0; j < filtriDaAttivare.length; j++) {{
-            filtriDaAttivare[j].classList.add('v-attivo');
-        }}
-        if (ultimaRegioneAperta) {{
+        var prefisso = 'c-' + valoreFiltro + '-';
+        var cerchi = document.getElementsByClassName('cerchio-prov');
+
+        for (var i = 0; i < cerchi.length; i++) {
+            var el = cerchi[i];
+            var classeAttuale = el.getAttribute('class') || '';
+            var classi = classeAttuale.split(/\s+/);
+            var nuoveClassi = [];
+            var hexTrovato = null;
+
+            for (var c = 0; c < classi.length; c++) {
+                var cl = classi[c];
+                if (!cl) continue;
+                if (cl.indexOf('sfumatura-') === 0) {
+                    continue;
+                }
+                nuoveClassi.push(cl);
+                if (cl.indexOf(prefisso) === 0) {
+                    hexTrovato = cl.substring(prefisso.length);
+                }
+            }
+            if (hexTrovato) {
+                nuoveClassi.push('sfumatura-' + hexTrovato);
+            }
+            el.setAttribute('class', nuoveClassi.join(' '));
+        }
+
+        aggiornaLegendaStrato(valoreFiltro);
+
+        if (ultimaRegioneAperta) {
             mostraRegione(ultimaRegioneAperta);
-        }}
-    }}
+        }
+    }
 
-    function filtraProvince() {{
-            var inputElement = document.getElementById("cercaProvincia");
-            var boxSuggerimenti = document.getElementById("boxSuggerimenti");
-            if (!inputElement) return;
-            var input = inputElement.value.trim().toUpperCase();
-            var provinceTrovate = [];
-            if (boxSuggerimenti) boxSuggerimenti.innerHTML = "";
+    function filtraProvince() {
+        var inputElement = document.getElementById("cercaProvincia");
+        var boxSuggerimenti = document.getElementById("boxSuggerimenti");
+        if (!inputElement) return;
+        var input = inputElement.value.trim().toUpperCase();
+        var provinceTrovate = [];
+        if (boxSuggerimenti) boxSuggerimenti.innerHTML = "";
 
-            var contVuoto = document.getElementById("contenitore-vuoto-sidebar");
-            var contAttivo = document.getElementById("contenitore-tabelle-attive-sidebar");
-            var boxRegioni = document.querySelectorAll(".gruppo-regione-tabella");
-            var idRegioneTrovata = null;
+        var contVuoto = document.getElementById("contenitore-vuoto-sidebar");
+        var contAttivo = document.getElementById("contenitore-tabelle-attive-sidebar");
+        var boxRegioni = document.querySelectorAll(".gruppo-regione-tabella");
+        var regioniConMatch = [];
 
-            if (input === "") {{
-                boxRegioni.forEach(function(box) {{
-                    box.querySelectorAll("tr").forEach(function(r) {{ r.style.display = ""; }});
-                }});
-                if (boxSuggerimenti) boxSuggerimenti.style.display = "none";
-                if (typeof ultimaRegioneAperta !== 'undefined' && ultimaRegioneAperta) {{
-                    mostraRegione(ultimaRegioneAperta);
-                }} else {{
-                    if (contVuoto) contVuoto.style.display = "block";
-                    if (contAttivo) contAttivo.style.display = "none";
-                }}
-                return;
-            }}
+        if (input === "") {
+            boxRegioni.forEach(function(box) {
+                box.querySelectorAll("tr").forEach(function(r) { r.style.display = ""; });
+            });
+            if (boxSuggerimenti) boxSuggerimenti.style.display = "none";
+            if (typeof ultimaRegioneAperta !== 'undefined' && ultimaRegioneAperta) {
+                mostraRegione(ultimaRegioneAperta);
+            } else {
+                if (contVuoto) contVuoto.style.display = "block";
+                if (contAttivo) contAttivo.style.display = "none";
+            }
+            return;
+        }
 
-            if (contVuoto) contVuoto.style.display = "none";
-            if (contAttivo) contAttivo.style.display = "block";
+        if (contVuoto) contVuoto.style.display = "none";
+        if (contAttivo) contAttivo.style.display = "block";
 
-            boxRegioni.forEach(function(box) {{
-                var trovataInQuestaRegione = false;
-                box.querySelectorAll("tr").forEach(function(riga) {{
-                    if (riga.querySelector("th")) return;
-                    var primaCella = riga.getElementsByTagName("td")[0];
-                    if (primaCella) {{
-                        var nomePulito = primaCella.textContent.replace(/[⚠️⚡]/g, '').trim();
-                        if (nomePulito.toUpperCase().includes(input)) {{
-                            riga.style.display = "";
-                            trovataInQuestaRegione = true;
-                            if (!provinceTrovate.includes(nomePulito)) {{
-                                provinceTrovate.push(nomePulito);
-                            }}
-                        }} else {{
-                            riga.style.display = "none";
-                        }}
-                    }}
-                }});
-                if (trovataInQuestaRegione) {{
-                    idRegioneTrovata = box.id.replace('box-regione-', '');
-                }}
-            }});
+        boxRegioni.forEach(function(box) {
+            var trovataInQuestaRegione = false;
+            box.querySelectorAll("tr").forEach(function(riga) {
+                if (riga.querySelector("th")) return;
+                var primaCella = riga.getElementsByTagName("td")[0];
+                if (primaCella) {
+                    var nomePulito = primaCella.textContent.replace(/[⚠️⚡]/g, '').trim();
+                    if (nomePulito.toUpperCase().includes(input)) {
+                        riga.style.display = "";
+                        trovataInQuestaRegione = true;
+                        if (!provinceTrovate.includes(nomePulito)) {
+                            provinceTrovate.push(nomePulito);
+                        }
+                    } else {
+                        riga.style.display = "none";
+                    }
+                }
+            });
+            if (trovataInQuestaRegione) {
+                regioniConMatch.push(box.id.replace('box-regione-', ''));
+            }
+        });
 
-            if (idRegioneTrovata) {{
-                mostraRegione(idRegioneTrovata);
-            }} else {{
-                boxRegioni.forEach(function(box) {{ box.style.display = "none"; }});
-            }}
+        boxRegioni.forEach(function(box) { box.style.display = "none"; });
+        if (regioniConMatch.length > 0) {
+            regioniConMatch.forEach(function(idReg) {
+                var box = document.getElementById('box-regione-' + idReg);
+                if (box) {
+                    box.style.display = 'block';
+                    var tutteLeSchede = box.getElementsByClassName('scheda-meteo');
+                    for (var j = 0; j < tutteLeSchede.length; j++) {
+                        tutteLeSchede[j].style.display = 'none';
+                    }
+                    var schedeDaMostrare = box.getElementsByClassName('s-' + filtroAttuale);
+                    for (var k = 0; k < schedeDaMostrare.length; k++) {
+                        schedeDaMostrare[k].style.display = 'block';
+                    }
+                }
+            });
+            ultimaRegioneAperta = regioniConMatch[0];
+        }
 
-            if (boxSuggerimenti && provinceTrovate.length > 0 && input !== "") {{
-                provinceTrovate.forEach(function(prov) {{
-                    var divItem = document.createElement("div");
-                    divItem.textContent = prov;
-                    divItem.style.padding = "8px 12px";
-                    divItem.style.cursor = "pointer";
-                    divItem.style.fontSize = "13px";
-                    divItem.style.borderBottom = "1px solid #f1f5f9";
-                    divItem.addEventListener("click", function() {{
-                        inputElement.value = prov;
-                        boxSuggerimenti.style.display = "none";
-                        filtraProvince();
-                        inputElement.blur();
-                        if (window.innerWidth <= 768 && typeof toggleSheet === 'function') {{
-                            toggleSheet('sidebar-tabelle-mcspark');
-                        }}
-                    }});
-                    boxSuggerimenti.appendChild(divItem);
-                }});
-                boxSuggerimenti.style.display = "block";
-            }} else if (boxSuggerimenti) {{
-                boxSuggerimenti.style.display = "none";
-            }}
-        }}
+        if (boxSuggerimenti && provinceTrovate.length > 0 && input !== "") {
+            provinceTrovate.forEach(function(prov) {
+                var divItem = document.createElement("div");
+                divItem.textContent = prov;
+                divItem.style.padding = "8px 12px";
+                divItem.style.cursor = "pointer";
+                divItem.style.fontSize = "13px";
+                divItem.style.borderBottom = "1px solid #f1f5f9";
+                divItem.addEventListener("click", function() {
+                    inputElement.value = prov;
+                    boxSuggerimenti.style.display = "none";
+                    filtraProvince();
+                    inputElement.blur();
+                    if (window.innerWidth <= 768 && typeof toggleSheet === 'function') {
+                        toggleSheet('sidebar-tabelle-mcspark');
+                    }
+                });
+                boxSuggerimenti.appendChild(divItem);
+            });
+            boxSuggerimenti.style.display = "block";
+        } else if (boxSuggerimenti) {
+            boxSuggerimenti.style.display = "none";
+        }
+    }
 
-    document.addEventListener("DOMContentLoaded", function() {{
+    document.addEventListener("DOMContentLoaded", function() {
+        verificaDataAggiornamento();
+
         var radioButtons = document.querySelectorAll('input[name="filtro-global"]');
-        radioButtons.forEach(function(radio) {{
-            radio.addEventListener('change', function(e) {{
+        radioButtons.forEach(function(radio) {
+            radio.addEventListener('change', function(e) {
                 aggiornaMappaEInvolucri(e.target.value);
                 if (window.innerWidth <= 768) chiudiTuttiSheets();
-            }});
-        }});
+            });
+        });
 
         var inputElem = document.getElementById("cercaProvincia");
-        if (inputElem) {{
+        if (inputElem) {
             inputElem.addEventListener('input', filtraProvince);
-            inputElem.addEventListener('change', function() {{
+            inputElem.addEventListener('change', function() {
                 filtraProvince();
                 this.blur();
                 if (window.innerWidth <= 768) toggleSheet('sidebar-tabelle-mcspark');
-            }});
-            inputElem.addEventListener('keydown', function(e) {{
-                if (e.key === 'Enter') {{
+            });
+            inputElem.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
                     e.preventDefault();
                     filtraProvince();
                     this.blur();
                     if (window.innerWidth <= 768) toggleSheet('sidebar-tabelle-mcspark');
-                }}
-            }});
-        }}
+                }
+            });
+        }
 
         aggiornaMappaEInvolucri('pioggia');
-    }});
+    });
     </script>
-    {{% endraw %}}
+    {% endraw %}
     """
     
     map_italia.get_root().html.add_child(folium.Element(interfaccia_windy_html))
 
     branding_html = f"""
-    <div class="logo-mcspark-mobile" style="position: fixed; bottom: 30px; right: 20px; width: 60px; height: auto; z-index: 9999; border: 1px solid rgba(255,255,255,0.4); border-radius: 6px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.3); background: white;">
+    <div class="logo-mcspark-mobile" style="position: fixed; top: 104px; left: 15px; width: 52px; height: auto; z-index: 9999; border: 1px solid rgba(255,255,255,0.4); border-radius: 6px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.3); background: white;">
       <img src="{FILE_LOGO_LOCAL}" style="width:100%; display:block;">
     </div>
     
@@ -1576,13 +1682,15 @@ def genera_mappa_completa(day_index: int, nome_file: str):
     """
     map_italia.get_root().html.add_child(folium.Element(branding_html))
 
-    # Sblocco click marker regione
+    # Aggancio immediato all'inizializzazione mappa (senza setTimeout fisso)
     script_fix_touch_marker = """
     <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        setTimeout(function() {
+    (function() {
+        function collegaMarkerRegioni() {
             var markers = document.querySelectorAll('.regione-marker-item');
             markers.forEach(function(m) {
+                if (m.dataset.mcsparkBound === '1') return;
+                m.dataset.mcsparkBound = '1';
                 if (typeof L !== 'undefined' && L.DomEvent) {
                     L.DomEvent.disableClickPropagation(m);
                     L.DomEvent.disableScrollPropagation(m);
@@ -1598,13 +1706,31 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                 m.style.pointerEvents = "auto";
                 m.style.touchAction = "manipulation";
             });
-        }, 800);
-    });
+        }
+
+        document.addEventListener("DOMContentLoaded", function() {
+            collegaMarkerRegioni();
+            if (typeof map_italia !== 'undefined' && map_italia && typeof map_italia.whenReady === 'function') {
+                map_italia.whenReady(collegaMarkerRegioni);
+            }
+        });
+    })();
     </script>
     """
     map_italia.get_root().html.add_child(folium.Element(script_fix_touch_marker))
 
     map_italia.save(nome_file)
+
+    # Riattiva pinch-to-zoom / zoom da dita rimuovendo il blocco di Folium
+    with open(nome_file, "r", encoding="utf-8") as f:
+        html_salvato = f.read()
+    html_salvato = html_salvato.replace(
+        "maximum-scale=1.0, user-scalable=no",
+        "maximum-scale=5.0, user-scalable=yes",
+    )
+    with open(nome_file, "w", encoding="utf-8") as f:
+        f.write(html_salvato)
+
     print(f"✅ Mappa salvata con successo in: {nome_file}")
 
 
