@@ -1236,7 +1236,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             }}
 
             .wrapper-footer-mobile {{ bottom: 75px !important; }}
-            .logo-mcspark-mobile {{ top: 104px !important; bottom: auto !important; left: 12px !important; width: 44px !important; }}
+            .logo-mcspark-mobile {{ top: 120px !important; bottom: auto !important; left: 12px !important; width: 44px !important; }}
         }}
     </style>
 
