@@ -1121,7 +1121,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             background: rgba(255, 255, 255, 0.95) !important;
             backdrop-filter: blur(10px);
             border-radius: 16px !important;
-            z-index: 9999 !important;
+            z-index: 10002 !important;
             padding: 16px !important;
             width: 300px !important;
             box-shadow: 0 10px 30px rgba(0,0,0,0.2) !important;
@@ -1133,7 +1133,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             background: rgba(255, 255, 255, 0.95) !important;
             backdrop-filter: blur(10px);
             border-radius: 16px !important;
-            z-index: 9999 !important;
+            z-index: 9998 !important;
             padding: 12px 16px !important;
             width: 210px !important;
             box-shadow: 0 10px 30px rgba(0,0,0,0.2) !important;
