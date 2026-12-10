@@ -1238,6 +1238,13 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             .wrapper-footer-mobile {{ bottom: 75px !important; }}
             .logo-mcspark-mobile {{ top: 120px !important; bottom: auto !important; left: 12px !important; width: 44px !important; }}
         }}
+        #boxSuggerimenti {{
+            position: relative;
+            z-index: 10002 !important;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+        }}
     </style>
 
     <svg width="0" height="0"><defs>
