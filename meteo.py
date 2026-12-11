@@ -28,13 +28,11 @@ session.mount("https://", adapter)
 # ==========================================
 NOME_SITO = "McSpark Meteo"
 COPYRIGHT = f"© 2026 {NOME_SITO} - Tutti i diritti riservati"
-FONTE_DATI = (
-    "Dati: Protezione Civile, WeatherAPI & Forecast Models (GFS/ECMWF/ICON)"
-)
 FILE_LOGO_LOCAL = "unnamed.jpg"
 URL_DPC_UFFICIALE = "https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/"
 
 ora_italiana = datetime.now(zoneinfo.ZoneInfo("Europe/Rome"))
+TIMESTAMP_AGGIORNAMENTO_ISO = ora_italiana.isoformat()
 STRINGA_AGGIORNAMENTO = ora_italiana.strftime(
     "Aggiornato il: %d/%m/%Y alle %H:%M (aggiornamento programmato)"
 )
@@ -62,7 +60,52 @@ DIZIONARIO_MARI = {
     "Canale di Sardegna": {"lat": 38.80, "lon": 9.50},
 }
 
+SIGLE_REGIONI = {
+    "Abruzzo": "ABR",
+    "Basilicata": "BAS",
+    "Calabria": "CAL",
+    "Campania": "CAM",
+    "Emilia-Romagna": "EMR",
+    "Friuli-Venezia Giulia": "FVG",
+    "Lazio": "LAZ",
+    "Liguria": "LIG",
+    "Lombardia": "LOM",
+    "Marche": "MAR",
+    "Molise": "MOL",
+    "Piemonte": "PIE",
+    "Puglia": "PUG",
+    "Sardegna": "SAR",
+    "Sicilia": "SIC",
+    "Toscana": "TOS",
+    "Trentino-Alto Adige": "TAA",
+    "Umbria": "UMB",
+    "Valle d'Aosta": "VDA",
+    "Veneto": "VEN",
+}
+
 CACHE_GEOJSON_DPC = {}
+
+
+def calcola_mediana(valori):
+    nums = sorted(float(v) for v in valori if v is not None)
+    if not nums:
+        return None
+    n = len(nums)
+    mid = n // 2
+    if n % 2 == 1:
+        return round(nums[mid], 1)
+    return round((nums[mid - 1] + nums[mid]) / 2.0, 1)
+
+
+def classifica_pm10(valore_pm10):
+    v = float(valore_pm10)
+    if v <= 20:
+        return "Buona", "66bd63"
+    if v <= 50:
+        return "Moderata", "fee08b"
+    if v <= 100:
+        return "Scadente", "f46d43"
+    return "Critica", "d73027"
 
 
 # ==========================================
@@ -209,7 +252,7 @@ def tabella_regionale_pioggia(regione_nome, dati_tabelle_regionali):
         "<th style='width:11%; padding:4px;'>GFS</th>"
         "<th style='width:11%; padding:4px;'>ICON</th>"
         "<th style='width:11%; padding:4px;'>ECMWF</th>"
-        "<th style='width:11%; background-color:#dbeafe; padding:4px; color:#1d4ed8;'>MED</th>"
+        "<th style='width:11%; background-color:#dbeafe; padding:4px; color:#1d4ed8;'>MEDIANA</th>"
         "</tr>"
     )
     for p_nome, d in dati_tabelle_regionali.get(regione_nome, {}).items():
@@ -286,7 +329,7 @@ def tabella_regionale_vento(regione_nome, dati_tabelle_regionali):
     html = (
         f"<div class='scheda-meteo s-vento' style='display:none;'>"
         f"<h3 style='margin:0 0 10px 0; color:#d97706; border-bottom:2px solid #d97706; "
-        f"padding-bottom:5px; font-size:14px; text-align:center;'>{regione_nome}: Venti e Raffiche</h3>"
+        f"padding-bottom:5px; font-size:14px; text-align:center;'>{regione_nome}: Venti e Raffiche massime (km/h)</h3>"
         "<table style='width:100%; border-collapse:collapse; text-align:center; font-size:12px; "
         "border:1px solid #e2e8f0; margin-top: 6px;'>"
         "<tr style='background-color:#f1f5f9; font-weight:bold; height:34px; color:#334155;'>"
@@ -294,7 +337,7 @@ def tabella_regionale_vento(regione_nome, dati_tabelle_regionali):
         "<th style='padding: 4px;'>GFS</th>"
         "<th style='padding: 4px;'>ICON</th>"
         "<th style='padding: 4px;'>ECMWF</th>"
-        "<th style='background-color:#fef3c7; padding: 4px; color:#d97706;'>MEDIA</th>"
+        "<th style='background-color:#fef3c7; padding: 4px; color:#d97706;'>MEDIANA</th>"
         "</tr>"
     )
     for p_nome, d in dati_tabelle_regionali.get(regione_nome, {}).items():
@@ -394,10 +437,9 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             ha_fulmini = False
             percentuale_nuvole = 0
 
-            prec_gfs = prec_icon = prec_ecmwf = prec_media = None
-            snow_gfs = snow_icon = snow_ecmwf = snow_media = None
-            wind_gfs = wind_icon = wind_ecmwf = wind_media = None
-            gust_gfs = gust_icon = gust_ecmwf = gust_media = None
+            prec_gfs = prec_icon = prec_ecmwf = prec_mediana = None
+            snow_gfs = snow_icon = snow_ecmwf = None
+            gust_gfs = gust_icon = gust_ecmwf = gust_mediana = None
 
             colore_allerta, nome_allerta_dpc = ottieni_allerta_dpc_spaziale(
                 lat_float, lon_float, data_target_str
@@ -492,10 +534,8 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                         ]
                         if dp_vals:
                             val_dp = sum(dp_vals) / len(dp_vals)
-                            # Limite fisico: il punto di rugiada non può superare la temperatura dell'aria
                             tetto_temp = min(t_ref, min(t_mod_vals)) if t_mod_vals else t_ref
-                            val_dp = min(val_dp, tetto_temp)
-                            val_dp = round(val_dp, 1)
+                            val_dp = round(min(val_dp, tetto_temp), 1)
                         else:
                             val_dp = round(min(t_ref - 2.0, t_ref), 1)
 
@@ -544,28 +584,21 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     if arr_ecmwf and len(arr_ecmwf) >= end_h:
                         prec_ecmwf = round(sum([x for x in arr_ecmwf[start_h:end_h] if x is not None]), 1)
 
-                    prec_media = round((prec_gfs + prec_icon + prec_ecmwf) / 3.0, 1)
+                    prec_mediana = calcola_mediana([prec_gfs, prec_icon, prec_ecmwf])
 
                 if daily_m:
                     snow_gfs = safe_get(daily_m.get("snowfall_sum_gfs_seamless"), day_index, 0.0)
                     snow_icon = safe_get(daily_m.get("snowfall_sum_icon_seamless"), day_index, 0.0)
                     snow_ecmwf = safe_get(daily_m.get("snowfall_sum_ecmwf_ifs025"), day_index, 0.0)
-                    snow_media = round((snow_gfs + snow_icon + snow_ecmwf) / 3.0, 1)
-
-                    wind_gfs = safe_get(daily_m.get("wind_speed_10m_max_gfs_seamless"), day_index, 10.0)
-                    wind_icon = safe_get(daily_m.get("wind_speed_10m_max_icon_seamless"), day_index, 10.0)
-                    wind_ecmwf = safe_get(daily_m.get("wind_speed_10m_max_ecmwf_ifs025"), day_index, 10.0)
-                    wind_media = round((wind_gfs + wind_icon + wind_ecmwf) / 3.0, 1)
 
                     gust_gfs = safe_get(daily_m.get("wind_gusts_10m_max_gfs_seamless"), day_index, 10.0)
                     gust_icon = safe_get(daily_m.get("wind_gusts_10m_max_icon_seamless"), day_index, 10.0)
                     gust_ecmwf = safe_get(daily_m.get("wind_gusts_10m_max_ecmwf_ifs025"), day_index, 10.0)
-                    gust_media = round((gust_gfs + gust_icon + gust_ecmwf) / 3.0, 1)
+                    gust_mediana = calcola_mediana([gust_gfs, gust_icon, gust_ecmwf])
 
             except Exception as e:
                 print(f"⚠️ Errore API per {nome_provincia}: {e}")
 
-            # Salvaguardia finale anche in caso di eccezione API
             dp7_m = min(dp7_m, round(base_t7, 1))
             dp14_m = min(dp14_m, round(base_t14, 1))
             dp22_m = min(dp22_m, round(base_t22, 1))
@@ -579,17 +612,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             else:
                 icona_cielo, testo_cielo = "☁️☁️", "Coperto"
 
-            # Soglie PM10 allineate al limite giornaliero UE di 50 µg/m³
-            if base_pm10 <= 20:
-                giudizio_smog = "Buona"
-            elif base_pm10 <= 35:
-                giudizio_smog = "Discreta"
-            elif base_pm10 <= 50:
-                giudizio_smog = "Moderata"
-            elif base_pm10 <= 100:
-                giudizio_smog = "Scadente"
-            else:
-                giudizio_smog = "Critica"
+            giudizio_smog, hex_s = classifica_pm10(base_pm10)
 
             giudizio_uv = (
                 "Basso"
@@ -616,23 +639,21 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                         if s is not None and s >= 1.0
                     ]
                 )
-                snow_media_val = round(
-                    (snow_gfs + snow_icon + snow_ecmwf) / 3.0, 1
-                )
+                snow_mediana_val = calcola_mediana([snow_gfs, snow_icon, snow_ecmwf]) or 0.0
                 if modelli_con_neve >= 2:
                     (
                         p_bg,
                         prec_media_str,
                         val_pioggia_mappa,
-                    ) = ("#e0f7fa", f"{snow_media_val} cm ❄️", snow_media_val)
+                    ) = ("#e0f7fa", f"{snow_mediana_val} cm ❄️", snow_mediana_val)
                 elif modelli_con_neve == 1:
                     (
                         p_bg,
                         prec_media_str,
                         val_pioggia_mappa,
-                    ) = ("#fff3cd", f"{snow_media_val} cm 🌨️?", snow_media_val)
+                    ) = ("#fff3cd", f"{snow_mediana_val} cm 🌨️?", snow_mediana_val)
                 else:
-                    prec_m = round(prec_media, 1)
+                    prec_m = round(prec_mediana, 1)
                     val_pioggia_mappa = prec_m
                     p_ic = (
                         " 💧⚠️"
@@ -662,7 +683,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                 )
             )
 
-            if wind_media is None:
+            if gust_mediana is None:
                 (
                     w_bg,
                     w_ic,
@@ -670,8 +691,8 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     val_vento_mappa,
                 ) = ("#e0e0e0", "", "N/D", -1.0)
             else:
-                wind_m, gust_m = round(wind_media, 1), round(gust_media, 1)
-                wind_media_str = f"{wind_m} ({gust_m}) {dir_testo}"
+                gust_m = round(gust_mediana, 1)
+                wind_media_str = f"{gust_m} {dir_testo}"
                 val_vento_mappa = gust_m
                 w_ic = (
                     " 💨⚠️"
@@ -688,7 +709,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     )
                 )
 
-            # Calcolo colori per tutti i layer della singola provincia
             hex_p = (
                 "001d58"
                 if val_pioggia_mappa >= 15
@@ -699,7 +719,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                 )
             )
 
-            # Scala termica graduata adatta a tutte le stagioni
             if t14_m <= 0:
                 hex_t = "4575b4"
             elif t14_m <= 5:
@@ -722,16 +741,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                     "f46d43"
                     if val_vento_mappa >= 45
                     else "fee090" if val_vento_mappa >= 25 else "e0f3f8"
-                )
-            )
-
-            hex_s = (
-                "d73027"
-                if base_pm10 > 100
-                else (
-                    "f46d43"
-                    if base_pm10 > 50
-                    else "fee08b" if base_pm10 > 20 else "66bd63"
                 )
             )
 
@@ -811,25 +820,13 @@ def genera_mappa_completa(day_index: int, nome_file: str):
                 },
                 "t22": {"media": round(base_t22, 1), "dp": dp22_m},
                 "vento": {
-                    "gfs": (
-                        f"{round(wind_gfs, 1)} ({round(gust_gfs, 1)})"
-                        if wind_gfs is not None
-                        else "N/D"
-                    ),
-                    "icon": (
-                        f"{round(wind_icon, 1)} ({round(gust_icon, 1)})"
-                        if wind_icon is not None
-                        else "N/D"
-                    ),
-                    "ecmwf": (
-                        f"{round(wind_ecmwf, 1)} ({round(gust_ecmwf, 1)})"
-                        if wind_ecmwf is not None
-                        else "N/D"
-                    ),
+                    "gfs": f"{round(gust_gfs, 1)}" if gust_gfs is not None else "N/D",
+                    "icon": f"{round(gust_icon, 1)}" if gust_icon is not None else "N/D",
+                    "ecmwf": f"{round(gust_ecmwf, 1)}" if gust_ecmwf is not None else "N/D",
                     "val_media": val_vento_mappa,
                     "media": f"{wind_media_str}{w_ic}",
                     "bg": w_bg,
-                    "dir": dir_testo if wind_media is not None else "N/D",
+                    "dir": dir_testo if gust_mediana is not None else "N/D",
                 },
                 "smog": {
                     "valore": round(base_pm10, 1),
@@ -857,7 +854,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         max_zoom=19,
     ).add_to(map_italia)
 
-    # Elaborazione mari
+    # Elaborazione mari (Scala Douglas standard)
     dati_mari_render = []
     mari_elaborati = set()
     for nome_mare, coord in DIZIONARIO_MARI.items():
@@ -891,23 +888,18 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
         if altezza_onda is None:
             icona_mare, stato_testo = "❓", "N.P."
-        elif altezza_onda < 0.5:
+        elif altezza_onda <= 0.10:
             icona_mare, stato_testo = "🌊", f"Calmo ({round(altezza_onda, 2)}m)"
+        elif altezza_onda <= 0.50:
+            icona_mare, stato_testo = "🌊", f"Poco mosso ({round(altezza_onda, 2)}m)"
         elif altezza_onda <= 1.25:
-            icona_mare, stato_testo = (
-                "🌊🌊",
-                f"Mosso ({round(altezza_onda, 2)}m)",
-            )
-        elif altezza_onda < 5.0:
-            icona_mare, stato_testo = (
-                "🌊🌊🌊",
-                f"Agitato ({round(altezza_onda, 2)}m)",
-            )
+            icona_mare, stato_testo = "🌊🌊", f"Mosso ({round(altezza_onda, 2)}m)"
+        elif altezza_onda <= 2.50:
+            icona_mare, stato_testo = "🌊🌊", f"Molto mosso ({round(altezza_onda, 2)}m)"
+        elif altezza_onda <= 4.00:
+            icona_mare, stato_testo = "🌊🌊🌊", f"Agitato ({round(altezza_onda, 2)}m)"
         else:
-            icona_mare, stato_testo = (
-                "⚠️🌊",
-                f"ESTREMO ({round(altezza_onda, 2)}m)",
-            )
+            icona_mare, stato_testo = "⚠️🌊", f"Molto agitato ({round(altezza_onda, 2)}m)"
 
         if temp_mare is None:
             testo_temp, hex_m = "N.P.", "e0f3f8"
@@ -915,7 +907,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             testo_temp = f"{round(temp_mare, 1)} °C"
             hex_m = (
                 "d73027"
-                if (altezza_onda and altezza_onda >= 5.0) or (temp_mare >= 24)
+                if (altezza_onda and altezza_onda > 4.0) or (temp_mare >= 24)
                 else (
                     "fee090"
                     if temp_mare >= 19
@@ -945,9 +937,9 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         ).add_to(map_italia)
 
         popup_html = f"""
-        <div style='font-family: Arial; font-size:12px; width:160px; color:#1e293b;'>
+        <div style='font-family: Arial; font-size:12px; width:170px; color:#1e293b;'>
             <h4 style='margin:0 0 5px 0; border-bottom:1px solid #cbd5e1; padding-bottom:3px;'>{mare['nome']}</h4>
-            <b>Moto Ondoso:</b> {mare['testo']}<br>
+            <b>Mare (Douglas):</b> {mare['testo']}<br>
             <b>Temp. Acqua:</b> {mare['temp_testo']}
         </div>
         """
@@ -960,7 +952,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             popup=folium.Popup(popup_html, max_width=250),
         ).add_to(map_italia)
 
-    # 1 singolo cerchio per provincia aggiornato dinamicamente in JS
     for d in dati_render_mappa:
         raggio_mappa = 15000
         folium.Circle(
@@ -1005,11 +996,15 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
     for r_nome, coord in REGIONI_COORDINATE.items():
         id_pulito = r_nome.replace(" ", "-").replace("'", "-")
+        sigla_reg = SIGLE_REGIONI.get(r_nome, r_nome[:3].upper())
         html_indicatore_nativo = f"""
         <div class="regione-marker-item" data-regione="{id_pulito}" title="{r_nome}"
              style="width: 38px; height: 38px; background-color: #ffffff; border: 3px solid #1e293b;
                     border-radius: 50%; cursor: pointer; box-shadow: 0px 4px 10px rgba(0,0,0,0.3);
-                    transform: translate(-19px, -19px); z-index: 99999; pointer-events: auto !important;"></div>
+                    transform: translate(-19px, -19px); z-index: 99999; pointer-events: auto !important;
+                    display: flex; align-items: center; justify-content: center;
+                    font-size: 10px; font-weight: 800; color: #0f172a; letter-spacing: 0.2px;
+                    user-select: none;">{sigla_reg}</div>
         """
         folium.Marker(
             location=coord,
@@ -1044,7 +1039,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         #avviso-data-bollettino {{
             display: none;
             position: fixed !important;
-            top: 66px !important;
+            top: 104px !important;
             left: 50% !important;
             transform: translateX(-50%) !important;
             background: #fef2f2;
@@ -1135,7 +1130,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             border-radius: 16px !important;
             z-index: 9999 !important;
             padding: 12px 16px !important;
-            width: 210px !important;
+            width: 225px !important;
             box-shadow: 0 10px 30px rgba(0,0,0,0.2) !important;
             font-size: 11px;
             border: 1px solid rgba(0,0,0,0.08);
@@ -1151,6 +1146,11 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         @media (max-width: 768px) {{
             #windy-header h1 {{ font-size: 14px !important; }}
             .windy-day-selector a {{ padding: 4px 8px !important; font-size: 11px !important; }}
+
+            #avviso-data-bollettino {{
+                top: 98px !important;
+                font-size: 10px !important;
+            }}
 
             .mobile-nav-bar {{
                 display: flex !important;
@@ -1321,14 +1321,15 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         </div>
     </div>
 
-    <!-- LEGENDA DINAMICA -->
+    <!-- LEGENDA DINAMICA CON FONTI CLICCABILI -->
     <div id="legenda-mappa-mcspark">
         <div class="sheet-handle"></div>
         <button class="btn-chiudi-sheet" onclick="chiudiTuttiSheets()">✕</button>
         <div id="legenda-contenuto-dinamico"></div>
-        <div style="margin-top:8px; padding-top:6px; border-top:1px solid #e2e8f0; font-size:10px; color:#475569; line-height:1.35;">
+        <div style="margin-top:8px; padding-top:6px; border-top:1px solid #e2e8f0; font-size:10px; color:#475569; line-height:1.4;">
             <div><b>Allerte DPC:</b> <span class="pallino-legenda" style="background:#ffff66; width:8px; height:8px;"></span> Gialla · <span class="pallino-legenda" style="background:#ff9933; width:8px; height:8px;"></span> Arancione · <span class="pallino-legenda" style="background:#ff4d4d; width:8px; height:8px;"></span> Rossa</div>
-            <div style="margin-top:2px;"><a href="https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" target="_blank" rel="noopener" style="color:#0284c7; font-weight:bold; text-decoration:none;">Fonte: Protezione Civile ↗</a></div>
+            <div style="margin-top:4px;"><b>Dati:</b> <a href="https://mappe.protezionecivile.gov.it/it/mappe-rischi/bollettino-di-criticita/" target="_blank" rel="noopener" style="color:#0284c7; font-weight:bold; text-decoration:none;">Protezione Civile ↗</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#0284c7; font-weight:bold; text-decoration:none;">Open-Meteo ↗</a> · <a href="https://www.weatherapi.com/" target="_blank" rel="noopener" style="color:#0284c7; font-weight:bold; text-decoration:none;">WeatherAPI ↗</a></div>
+            <div style="margin-top:2px; color:#64748b; font-size:9.5px;"><i>"Stima" = valore calcolato da modelli numerici.</i></div>
         </div>
     </div>
 
@@ -1348,6 +1349,10 @@ def genera_mappa_completa(day_index: int, nome_file: str):
         </button>
     </div>
     {{% endraw %}}
+    """ + f"""
+    <script>
+    var TIMESTAMP_BOLLETTINO_ISO = "{TIMESTAMP_AGGIORNAMENTO_ISO}";
+    </script>
     """ + r"""
     {% raw %}
     <script>
@@ -1356,7 +1361,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
     var LEGENDE_STRATI = {
         pioggia: {
-            titolo: '🌧️ Precipitazioni 24h & Neve',
+            titolo: '🌧️ Precipitazioni 24h & Neve (Mediana)',
             voci: [
                 {col: '#a1dab4', txt: '< 1 mm (Assente / Deboli)'},
                 {col: '#41b6c4', txt: '1 – 5 mm'},
@@ -1378,7 +1383,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             ]
         },
         vento: {
-            titolo: '💨 Raffiche di Vento (km/h)',
+            titolo: '💨 Raffiche massime (km/h · Mediana)',
             voci: [
                 {col: '#e0f3f8', txt: '< 25 km/h'},
                 {col: '#fee090', txt: '25 – 44 km/h'},
@@ -1390,9 +1395,9 @@ def genera_mappa_completa(day_index: int, nome_file: str):
             titolo: '😷 Qualità Aria PM10 (µg/m³)',
             voci: [
                 {col: '#66bd63', txt: '≤ 20 µg/m³ (Buona)'},
-                {col: '#fee08b', txt: '21 – 35 µg/m³ (Discreta)'},
-                {col: '#f46d43', txt: '36 – 50 µg/m³ (Moderata)'},
-                {col: '#d73027', txt: '> 50 µg/m³ (Oltre limite 50)'}
+                {col: '#fee08b', txt: '21 – 50 µg/m³ (Moderata)'},
+                {col: '#f46d43', txt: '51 – 100 µg/m³ (Scadente)'},
+                {col: '#d73027', txt: '> 100 µg/m³ (Critica)'}
             ]
         },
         uv: {
@@ -1419,20 +1424,16 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
     function verificaDataAggiornamento() {
         var banner = document.getElementById('avviso-data-bollettino');
-        if (!banner) return;
-        var bodyText = document.body.innerText || '';
-        var match = bodyText.match(/Aggiornato il:\s*(\d{2})\/(\d{2})\/(\d{4})/);
-        if (!match) return;
-        var g = parseInt(match[1], 10);
-        var m = parseInt(match[2], 10) - 1;
-        var a = parseInt(match[3], 10);
-        var dataAgg = new Date(a, m, g);
-        var oggi = new Date();
-        oggi.setHours(0, 0, 0, 0);
-        dataAgg.setHours(0, 0, 0, 0);
-        if (dataAgg.getTime() !== oggi.getTime()) {
-            banner.textContent = '⚠️ Attenzione: l\'ultimo aggiornamento disponibile è del ' + match[1] + '/' + match[2] + '/' + match[3] + ' (non coincide con la data odierna).';
+        if (!banner || typeof TIMESTAMP_BOLLETTINO_ISO === 'undefined' || !TIMESTAMP_BOLLETTINO_ISO) return;
+        var tsBollettino = Date.parse(TIMESTAMP_BOLLETTINO_ISO);
+        if (isNaN(tsBollettino)) return;
+
+        var oreTrascorse = (Date.now() - tsBollettino) / (1000 * 60 * 60);
+        if (oreTrascorse > 25) {
+            banner.textContent = '⚠️ Attenzione: l\'ultimo aggiornamento disponibile ha più di 25 ore (' + Math.floor(oreTrascorse) + 'h fa).';
             banner.style.display = 'block';
+        } else {
+            banner.style.display = 'none';
         }
     }
 
@@ -1666,7 +1667,7 @@ def genera_mappa_completa(day_index: int, nome_file: str):
     </script>
     {% endraw %}
     """
-    
+
     map_italia.get_root().html.add_child(folium.Element(interfaccia_windy_html))
 
     branding_html = f"""
@@ -1674,12 +1675,12 @@ def genera_mappa_completa(day_index: int, nome_file: str):
       <img src="{FILE_LOGO_LOCAL}" style="width:100%; display:block;">
     </div>
     
-    <div class="wrapper-footer-mobile" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: Arial; pointer-events: none;">
+    <div class="wrapper-footer-mobile" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: Arial; pointer-events: none; max-width: 92vw;">
         <div style="background-color: rgba(220, 38, 38, 0.95); color: white; padding: 4px 10px; border-radius: 10px; font-size: 11px; font-weight: bold; border: 1px solid white; box-shadow: 0px 2px 6px rgba(0,0,0,0.3); white-space: nowrap;">
             Valido per il: {data_validita}
         </div>
-        <div style="background-color: rgba(255,255,255,0.9); padding: 2px 6px; border-radius: 4px; font-size: 8px; color: #333; border: 1px solid #ccc; white-space: nowrap;">
-            <b>{COPYRIGHT}</b>
+        <div style="background-color: rgba(255,255,255,0.92); padding: 3px 8px; border-radius: 5px; font-size: 9px; color: #334155; border: 1px solid #cbd5e1; white-space: normal; max-width: 92vw; text-align: center;">
+            <b>{COPYRIGHT}</b> · Fonti e note in <b>Legenda</b>
         </div>
     </div>
 
@@ -1689,7 +1690,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
     """
     map_italia.get_root().html.add_child(folium.Element(branding_html))
 
-    # Aggancio immediato all'inizializzazione mappa (senza setTimeout fisso)
     script_fix_touch_marker = """
     <script>
     (function() {
@@ -1717,9 +1717,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
         document.addEventListener("DOMContentLoaded", function() {
             collegaMarkerRegioni();
-            if (typeof map_italia !== 'undefined' && map_italia && typeof map_italia.whenReady === 'function') {
-                map_italia.whenReady(collegaMarkerRegioni);
-            }
         });
     })();
     </script>
@@ -1728,7 +1725,6 @@ def genera_mappa_completa(day_index: int, nome_file: str):
 
     map_italia.save(nome_file)
 
-    # Riattiva pinch-to-zoom / zoom da dita rimuovendo il blocco di Folium
     with open(nome_file, "r", encoding="utf-8") as f:
         html_salvato = f.read()
     html_salvato = html_salvato.replace(
