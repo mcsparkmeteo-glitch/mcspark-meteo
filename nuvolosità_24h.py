@@ -246,41 +246,71 @@ gfs_run_text = f"{gfs_run_date[6:8]}/{gfs_run_date[4:6]} {gfs_run_cycle:02d} UTC
 valid_text = valid_time.strftime("%d/%m/%Y %H:%M UTC")
 
 # ============================================================
-# 4. PLOTTING DELLA MAPPA (FOCUS ITALIA)
+# 4. PLOTTING DELLA MAPPA (BASE FISICA + NUVOLE MORBIDE CONTINUE)
 # ============================================================
 
 messaggio("CREAZIONE MAPPA COPERTURA NUVOLOSA ITALIA")
 
+from matplotlib.colors import LinearSegmentedColormap, Normalize
+from cartopy.io.img_tiles import GoogleTiles
+
+
+class EsriPhysicalTiles(GoogleTiles):
+    def _image_url(self, tile):
+        x, y, z = tile
+        return (
+            "https://server.arcgisonline.com/ArcGIS/rest/services/"
+            f"World_Physical_Map/MapServer/tile/{z}/{y}/{x}"
+        )
+
+
+tiler = EsriPhysicalTiles()
 fig = plt.figure(figsize=(11, 10))
-ax = plt.axes(projection=ccrs.PlateCarree())
+ax = plt.axes(projection=tiler.crs)
 ax.set_extent([LON_MIN, LON_MAX, LAT_MIN, LAT_MAX], crs=ccrs.PlateCarree())
 
-levels = np.arange(0, 105, 10)
+try:
+    ax.add_image(tiler, 6, interpolation="bilinear")
+except Exception as e:
+    print("Avviso: impossibile caricare le tile fisiche, uso base standard:", e)
+    ax.add_feature(cfeature.LAND, facecolor="#e8e4d8")
+    ax.add_feature(cfeature.OCEAN, facecolor="#a8c8dc")
+    ax.coastlines(resolution="10m", linewidth=1.0, color="#444444")
+    ax.add_feature(cfeature.BORDERS, linestyle="-", linewidth=0.8, edgecolor="#444444")
 
-# MODIFICA: "Greys" standard (0% = bianco/sereno, 100% = grigio scuro/nuvoloso)
+# Sfumatura continua (0 -> 100%) per eliminare i gradini tra le fasce
+levels = np.linspace(0, 100, 101)
+
+# Nodi (percentuale, colore RGBA) da trasparente/bianco-perla a grigio-perla luminoso
+cloud_stops = [
+    (0.00, (1.00, 1.00, 1.00, 0.00)),  # 0%: completamente trasparente (sereno)
+    (0.15, (0.97, 0.98, 0.99, 0.18)),  # 15%: velature leggere
+    (0.35, (0.91, 0.93, 0.95, 0.36)),  # 35%: nuvolosità sparsa
+    (0.60, (0.81, 0.84, 0.87, 0.50)),  # 60%: nuvoloso
+    (0.80, (0.71, 0.74, 0.78, 0.59)),  # 80%: molto nuvoloso
+    (1.00, (0.60, 0.64, 0.68, 0.66)),  # 100%: coperto compatto (grigio-perla chiaro, mai nero)
+]
+
+cmap_cloud = LinearSegmentedColormap.from_list("mcspark_clouds_smooth", cloud_stops, N=256)
+norm_cloud = Normalize(vmin=0, vmax=100)
+
 contour_fill = ax.contourf(
     cloud_media["lon"], cloud_media["lat"], cloud_media,
-    levels=levels, cmap="Greys", alpha=0.85,
-    extend="neither", transform=ccrs.PlateCarree()
+    levels=levels, cmap=cmap_cloud, norm=norm_cloud,
+    extend="neither", transform=ccrs.PlateCarree(), zorder=3
 )
 
-cbar = plt.colorbar(contour_fill, orientation="horizontal", pad=0.04, shrink=0.75)
+# Colorbar opaca corrispondente per leggere con precisione i livelli 0..100%
+cbar_stops = [(pos, (r, g, b, 1.0)) for pos, (r, g, b, _) in cloud_stops]
+cmap_cbar = LinearSegmentedColormap.from_list("mcspark_clouds_cbar", cbar_stops, N=256)
+sm = plt.cm.ScalarMappable(cmap=cmap_cbar, norm=norm_cloud)
+sm.set_array([])
+
+cbar = plt.colorbar(sm, ax=ax, orientation="horizontal", pad=0.04, shrink=0.78, ticks=np.arange(0, 101, 20))
 cbar.set_label(f"Copertura Nuvolosa Totale (%) - Previsione +{lead_hours}h", fontsize=10, fontweight="bold")
 cbar.ax.tick_params(labelsize=9)
 
-contours = ax.contour(
-    cloud_media["lon"], cloud_media["lat"], cloud_media,
-    levels=[20, 50, 80], colors="black", linewidths=0.8, alpha=0.6,
-    transform=ccrs.PlateCarree()
-)
-ax.clabel(contours, inline=True, fontsize=8, fmt="%d%%")
-
-# Sostituisci le righe delle coste e dei confini con queste:
-ax.coastlines(resolution="10m", linewidth=1.2, color="red")
-ax.add_feature(cfeature.BORDERS, linestyle=":", linewidth=1.0, edgecolor="red", alpha=0.8)
-ax.add_feature(cfeature.LAKES, alpha=0.25)
-
-gl = ax.gridlines(draw_labels=True, linestyle="--", linewidth=0.5, alpha=0.25)
+gl = ax.gridlines(draw_labels=True, linestyle="--", linewidth=0.5, alpha=0.35, color="#333333", zorder=4)
 gl.top_labels = False
 gl.right_labels = False
 
@@ -293,14 +323,13 @@ plt.title(
 
 fig.text(
     0.5, 0.03,
-    f"ECMWF IFS: {ecmwf_run_text}   |   GFS: {gfs_run_text} (+{gfs_step} h)   |   Linee: media ECMWF + GFS (%)",
+    f"ECMWF IFS: {ecmwf_run_text}   |   GFS: {gfs_run_text} (+{gfs_step} h)   |   Media ECMWF + GFS (%)",
     ha="center", fontsize=9
 )
 
 TEMP_FILE = DATA_DIR / "copertura_nuvolosa_italia_temp_12utc.png"
 plt.savefig(TEMP_FILE, dpi=300, bbox_inches="tight", pad_inches=0.3, facecolor="white")
 plt.close()
-
 # ============================================================
 # 5. INSERIMENTO LOGO E SALVATAGGIO NETCDF
 # ============================================================
