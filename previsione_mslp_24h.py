@@ -40,7 +40,7 @@ from ecmwf.opendata import Client
 # ============================================================
 
 # Lead time ECMWF impostato a 36 ore (ore 12:00 del giorno dopo)
-LEAD_HOURS_ECMWF = 36
+LEAD_HOURS_ECMWF = 30
 
 # Area Italia
 LON_MIN = 6
@@ -519,29 +519,67 @@ msl_mean.name = "multimodel_mslp"
 
 
 # ============================================================
-# 7. MAPPA MSLP (Aggiornata a ore 12:00)
+# 7. MAPPA MSLP (Scala colori discreta ad alto contrasto)
 # ============================================================
+
+from matplotlib.colors import ListedColormap, BoundaryNorm
 
 fig = plt.figure(figsize=(12, 10))
 ax = plt.axes(projection=ccrs.PlateCarree())
 ax.set_extent([LON_MIN, LON_MAX, LAT_MIN, LAT_MAX], crs=ccrs.PlateCarree())
 
-levels_fill = np.arange(990, 1045, 2)
-levels_contour = np.arange(990, 1045, 4)
-cmap = plt.get_cmap("YlGnBu_r", len(levels_fill) - 1)
+# Fasce ogni 2 hPa da 990 a 1044 hPa
+levels_fill = np.arange(990, 1046, 2)
+levels_contour = np.arange(990, 1046, 4)
+
+# 27 fasce di colore (990 -> 1044 hPa)
+colors_mslp = [
+    "#2d004b",  # 990 - 992
+    "#3f007d",  # 992 - 994
+    "#54278f",  # 994 - 996
+    "#08306b",  # 996 - 998
+    "#08519c",  # 998 - 1000
+    "#2171b5",  # 1000 - 1002
+    "#4292c6",  # 1002 - 1004
+    "#6baed6",  # 1004 - 1006
+    "#41b6c4",  # 1006 - 1008
+    "#7fcdbb",  # 1008 - 1010
+    "#a1dab4",  # 1010 - 1012
+    "#c7e9b4",  # 1012 - 1014
+    "#e5f5e0",  # 1014 - 1016
+    "#fff7bc",  # 1016 - 1018
+    "#fee391",  # 1018 - 1020
+    "#fec44f",  # 1020 - 1022
+    "#fe9929",  # 1022 - 1024
+    "#ec7014",  # 1024 - 1026
+    "#cc4c02",  # 1026 - 1028
+    "#993404",  # 1028 - 1030
+    "#b30000",  # 1030 - 1032
+    "#980043",  # 1032 - 1034
+    "#7a0177",  # 1034 - 1036
+    "#49006a",  # 1036 - 1038
+    "#2b0040",  # 1038 - 1040
+    "#1a0026",  # 1040 - 1042
+    "#0d0014",  # 1042 - 1044
+]
+
+cmap = ListedColormap(colors_mslp)
+cmap.set_over("#050008")
+cmap.set_under("#1a0033")
+norm = BoundaryNorm(levels_fill, ncolors=len(colors_mslp), clip=False)
 
 lon = msl_ecmwf_hpa[lon_ecmwf]
 lat = msl_ecmwf_hpa[lat_ecmwf]
 
 mesh = ax.contourf(
     lon, lat, msl_mean,
-    levels=levels_fill, cmap=cmap, extend="both",
-    transform=ccrs.PlateCarree(), alpha=0.75
+    levels=levels_fill, cmap=cmap, norm=norm, extend="both",
+    transform=ccrs.PlateCarree()
 )
 
 contours = ax.contour(
     lon, lat, msl_mean,
-    levels=levels_contour, colors="darkblue", linewidths=0.9,
+    levels=levels_contour, colors="#111111", linewidths=0.85, alpha=0.85,
     transform=ccrs.PlateCarree()
 )
 ax.clabel(contours, inline=True, fmt="%d hPa", fontsize=8)
@@ -555,9 +593,11 @@ gl = ax.gridlines(draw_labels=True, linewidth=0.4, alpha=0.4, linestyle="--")
 gl.top_labels = False
 gl.right_labels = False
 
-cbar = plt.colorbar(mesh, ax=ax, orientation="vertical", pad=0.02, shrink=0.85)
+cbar = plt.colorbar(
+    mesh, ax=ax, orientation="vertical", pad=0.02, shrink=0.85,
+    ticks=np.arange(990, 1046, 4)
+)
 cbar.set_label("Pressione al Livello del Mare - MSLP (hPa)", fontsize=11)
-
 run_ecmwf_text = ecmwf_run_datetime.strftime("%d/%m/%Y %H UTC")
 run_gfs_text = gfs_run.strftime("%d/%m/%Y %H UTC")
 valid_text = valid_time.strftime("%d/%m/%Y %H UTC")
