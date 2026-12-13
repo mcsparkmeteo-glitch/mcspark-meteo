@@ -41,7 +41,7 @@ jobs:
           pip install numpy xarray scipy netcdf4 cfgrib matplotlib cartopy requests ecmwf-opendata Pillow imageio imageio-ffmpeg
 
       - name: Esegui script Precipitazioni 24h
-        run: python precipitazioni_24h_gif.py
+        run: python precipitazioni_icon2i_24h.py
         env:
           CI: "true"
 
