@@ -40,6 +40,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install numpy xarray scipy netcdf4 cfgrib matplotlib cartopy requests ecmwf-opendata Pillow imageio imageio-ffmpeg
 
+      - name: Esegui script Precipitazioni WRF_DA_ITA 24h
+        run: python precipitazioni_wrf.py --dir /tmp/wrf_grib --out previsioni_precipitazioni_wrf.png
+        env:
+          CI: "true"
+
       - name: Esegui script Precipitazioni 24h
         run: python precipitazioni_icon2i_24h.py
         env:
@@ -84,7 +89,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          
+
           git add .
           git diff --cached --quiet && echo "Nessuna modifica da pushare" && exit 0
           git commit -m "☁️ Aggiornamento automatico meteo [skip ci]"
