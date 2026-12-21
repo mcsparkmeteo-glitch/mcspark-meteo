@@ -11,7 +11,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.lines import Line2D
 from pyproj import Transformer
 
-DEFAULT_OUT_DIR = Path(r"C:\Users\simon\Documenti\progetto meteo\previsioni")
+DEFAULT_OUT_DIR = Path(".")
 
 BOUNDS = [0.0, 0.5, 1.0, 1.5, 2.5, 3.5, 5.0]
 PALETTE = ["#2c7bb6", "#00a6ca", "#7fcdbb", "#fed976", "#fd8d3c", "#bd0026"]
@@ -208,7 +208,7 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     args = parse_args()
     out_dir = Path(args.out_dir)
-    json_file = resolve_json_file(out_dir, args.json_path)
+    json_file = download_latest_marine_json(out_dir, Path("marine_24h_20261220_1901.json"))
     output_path = render_map(
         json_file=json_file, out_dir=out_dir, hours=args.hours,
         dpi=args.dpi, use_time_filter=not args.no_time_filter,
