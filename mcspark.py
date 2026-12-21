@@ -496,8 +496,6 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     media_max = float(valid_max.mean()) if len(valid_max) else np.nan
     media_min = float(valid_min.mean()) if len(valid_min) else np.nan
 
-    # Dettaglio precipitazioni giorno per giorno (solo giorni con pioggia > 0)
-    rainy_items = []
     tot_precip = float(rain_cum.dropna().iloc[-1]) if rain_cum.notna().any() else 0.0
 
     bg_08 = "#F9F4EC"
@@ -511,6 +509,7 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     rain_mask = has_data.values & (rain.values > 0)
     rain_days = days[rain_mask]
     rain_vals = rain.values[rain_mask]
+    rain_days_count = int(rain_mask.sum())
     bars = ax_rain.bar(
         rain_days,
         rain_vals,
@@ -586,19 +585,11 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     max_txt = f"{media_max:.1f} °C" if pd.notna(media_max) else "N/D"
     min_txt = f"{media_min:.1f} °C" if pd.notna(media_min) else "N/D"
 
-    # Dettaglio compatto (a capo ogni 3 giorni piovosi per non allargare il box)
-    if rainy_items:
-        chunks = [", ".join(rainy_items[i:i + 3]) for i in range(0, len(rainy_items), 3)]
-        detail_txt = "\n".join(chunks)
-    else:
-        detail_txt = "Nessuna pioggia"
-
     summary_text = (
         f"Media temp. Max: {max_txt}\n"
         f"Media temp. Min: {min_txt}\n"
         f"Tot. precip. (fino g.{last_present_day}): {tot_precip:.1f} mm\n"
-        f"Giorni pioggia: {len(rainy_items)}\n"
-        f"Dettaglio mm:\n{detail_txt}"
+        f"Giorni pioggia: {rain_days_count}"
     )
 
     ax_temp.text(
