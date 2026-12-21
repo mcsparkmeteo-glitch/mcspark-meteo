@@ -497,11 +497,7 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     media_min = float(valid_min.mean()) if len(valid_min) else np.nan
 
     # Dettaglio precipitazioni giorno per giorno (solo giorni con pioggia > 0)
-    rainy_items = [
-        f"g.{int(d)}: {float(rain_raw.loc[dt]):.1f}"
-        for d, dt in zip(days, full_idx)
-        if has_data.loc[dt] and pd.notna(rain_raw.loc[dt]) and float(rain_raw.loc[dt]) > 0
-    ]
+    rainy_items = []
     tot_precip = float(rain_cum.dropna().iloc[-1]) if rain_cum.notna().any() else 0.0
 
     bg_08 = "#F9F4EC"
