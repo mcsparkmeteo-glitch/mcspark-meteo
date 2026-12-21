@@ -462,7 +462,7 @@ def output_07(df: pd.DataFrame, logo_arr):
 
 
 def output_08_current_month(df: pd.DataFrame, logo_arr):
-    """Grafico giornaliero del mese in corso (fino alla fine del mese): Tmax rossa, Tmin blu, Tavg grigia, pioggia mm a barre."""
+    """Grafico giornaliero del mese in corso con trendline Max/Min, cumulata pioggia e box dettaglio."""
     plt.style.use("seaborn-v0_8-whitegrid")
     ref_dt = df.index.max().date() if not df.empty else date.today()
     year = ref_dt.year
@@ -481,18 +481,40 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     tmax = pd.to_numeric(sub["temp_max"], errors="coerce")
     tmin = pd.to_numeric(sub["temp_min"], errors="coerce")
     tavg = pd.to_numeric(sub["temp_avg"], errors="coerce")
-    rain = pd.to_numeric(sub["precipitation"], errors="coerce").fillna(0.0)
+
+    # Consideriamo presenti solo i giorni effettivamente rilevati (evita di sommare 0 su giorni futuri)
+    has_data = sub[["temp_max", "temp_min", "temp_avg", "precipitation"]].notna().any(axis=1)
+    last_present_day = int(days[has_data.values][-1]) if has_data.any() else 0
+
+    rain_raw = pd.to_numeric(sub["precipitation"], errors="coerce")
+    rain = rain_raw.where(has_data, np.nan).fillna(0.0)
+    rain_cum = rain.where(has_data, np.nan).cumsum()
+
+    # Medie temperature sui giorni presenti
+    valid_max = tmax.dropna()
+    valid_min = tmin.dropna()
+    media_max = float(valid_max.mean()) if len(valid_max) else np.nan
+    media_min = float(valid_min.mean()) if len(valid_min) else np.nan
+
+    # Dettaglio precipitazioni giorno per giorno (solo giorni con pioggia > 0)
+    rainy_items = [
+        f"g.{int(d)}: {float(rain_raw.loc[dt]):.1f}"
+        for d, dt in zip(days, full_idx)
+        if has_data.loc[dt] and pd.notna(rain_raw.loc[dt]) and float(rain_raw.loc[dt]) > 0
+    ]
+    tot_precip = float(rain_cum.dropna().iloc[-1]) if rain_cum.notna().any() else 0.0
 
     bg_08 = "#F9F4EC"
-    fig, ax_temp = plt.subplots(figsize=(12.5, 6.0), dpi=180, facecolor=bg_08)
+    fig, ax_temp = plt.subplots(figsize=(14.6, 6.4), dpi=180, facecolor=bg_08)
     ax_temp.set_facecolor(bg_08)
     ax_rain = ax_temp.twinx()
 
     ax_temp.set_zorder(ax_rain.get_zorder() + 1)
     ax_temp.patch.set_visible(False)
 
-    rain_days = days[rain > 0]
-    rain_vals = rain.values[rain > 0]
+    rain_mask = has_data.values & (rain.values > 0)
+    rain_days = days[rain_mask]
+    rain_vals = rain.values[rain_mask]
     bars = ax_rain.bar(
         rain_days,
         rain_vals,
@@ -504,9 +526,39 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
         label="Pioggia (mm)"
     )
 
+    # Linea cumulativa opzionale fino all'ultimo giorno presente
+    cum_handles = []
+    if last_present_day > 0:
+        x_cum = days[:last_present_day]
+        y_cum = rain_cum.values[:last_present_day]
+        l_cum, = ax_rain.plot(
+            x_cum, y_cum,
+            color="#0369A1", linestyle=":", linewidth=2.0, marker=".", markersize=5,
+            label="Cumulata pioggia (mm)"
+        )
+        cum_handles.append(l_cum)
+
     l_max, = ax_temp.plot(days, tmax.values, color="#DC2626", linestyle="-", linewidth=2.3, marker="o", markersize=4.5, label="Temp. Max (°C)")
     l_min, = ax_temp.plot(days, tmin.values, color="#2563EB", linestyle="-", linewidth=2.3, marker="o", markersize=4.5, label="Temp. Min (°C)")
     l_avg, = ax_temp.plot(days, tavg.values, color="#6B7280", linestyle="-", linewidth=2.0, marker="s", markersize=4.0, label="Temp. Media (°C)")
+
+    # Rette di tendenza sui giorni validi del mese
+    trend_handles = []
+    mask_max = tmax.notna().values
+    if mask_max.sum() >= 2:
+        x_m = days[mask_max]
+        y_m = tmax.values[mask_max]
+        m_max, q_max = np.polyfit(x_m, y_m, 1)
+        l_tr_max, = ax_temp.plot(x_m, m_max * x_m + q_max, color="#DC2626", linestyle="--", linewidth=1.8, alpha=0.85, label="Trend Max")
+        trend_handles.append(l_tr_max)
+
+    mask_min = tmin.notna().values
+    if mask_min.sum() >= 2:
+        x_n = days[mask_min]
+        y_n = tmin.values[mask_min]
+        m_min, q_min = np.polyfit(x_n, y_n, 1)
+        l_tr_min, = ax_temp.plot(x_n, m_min * x_n + q_min, color="#2563EB", linestyle="--", linewidth=1.8, alpha=0.85, label="Trend Min")
+        trend_handles.append(l_tr_min)
 
     ax_temp.set_xlim(0.5, days_in_month + 0.5)
     ax_temp.set_xticks(days)
@@ -514,23 +566,56 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
     ax_temp.set_xlabel(f"Giorno di {month_names_it.get(month, month)} {year}")
     ax_temp.set_ylabel("Temperatura (°C)")
 
-    max_rain = float(rain.max()) if len(rain) else 0.0
-    ax_rain.set_ylim(0, max(5.0, max_rain * 1.25))
+    max_rain_axis = max(
+        float(rain_vals.max()) if len(rain_vals) else 0.0,
+        float(rain_cum.max()) if rain_cum.notna().any() else 0.0,
+        5.0
+    )
+    ax_rain.set_ylim(0, max_rain_axis * 1.15)
     ax_rain.set_ylabel("Precipitazioni (mm)", color="#0284C7")
     ax_rain.tick_params(axis="y", colors="#0284C7")
     ax_rain.grid(False)
 
-    temp_handles = [l_max, l_min, l_avg]
+    legend_handles = [l_max, l_min, l_avg] + trend_handles + cum_handles
+    if len(bars) > 0:
+        legend_handles.append(bars)
     ax_temp.legend(
-        handles=temp_handles,
+        handles=legend_handles,
         loc="upper left",
-        bbox_to_anchor=(1.08, 1.0),
+        bbox_to_anchor=(1.09, 1.0),
         frameon=True,
         framealpha=0.95
     )
-    if len(bars) > 0:
-        ax_rain.legend(handles=[bars], loc="upper left", frameon=True, framealpha=0.95)
 
+    max_txt = f"{media_max:.1f} °C" if np.notna(media_max) else "N/D"
+    min_txt = f"{media_min:.1f} °C" if np.notna(media_min) else "N/D"
+
+    # Dettaglio compatto (a capo ogni 3 giorni piovosi per non allargare il box)
+    if rainy_items:
+        chunks = [", ".join(rainy_items[i:i + 3]) for i in range(0, len(rainy_items), 3)]
+        detail_txt = "\n".join(chunks)
+    else:
+        detail_txt = "Nessuna pioggia"
+
+    summary_text = (
+        f"Media temp. Max: {max_txt}\n"
+        f"Media temp. Min: {min_txt}\n"
+        f"Tot. precip. (fino g.{last_present_day}): {tot_precip:.1f} mm\n"
+        f"Giorni pioggia: {len(rainy_items)}\n"
+        f"Dettaglio mm:\n{detail_txt}"
+    )
+
+    ax_temp.text(
+        1.09, 0.44, summary_text,
+        transform=ax_temp.transAxes,
+        fontsize=9.2,
+        fontweight="bold",
+        color="#0F172A",
+        va="top", ha="left",
+        bbox=dict(boxstyle="round,pad=0.55", facecolor="#FFFFFF", edgecolor="#0F172A", linewidth=1.4)
+    )
+
+    fig.subplots_adjust(right=0.78)
     title = f"08 — Dettaglio Giornaliero {month_names_it.get(month, month)} {year}"
     add_header_branding(fig, ax_temp, title, logo_arr)
     plt.savefig(OUTPUT_DIR / "08_andamento_mensile_corrente.png", dpi=180, bbox_inches="tight", pad_inches=0.22, facecolor=fig.get_facecolor())
