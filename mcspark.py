@@ -587,8 +587,8 @@ def output_08_current_month(df: pd.DataFrame, logo_arr):
         framealpha=0.95
     )
 
-    max_txt = f"{media_max:.1f} °C" if np.notna(media_max) else "N/D"
-    min_txt = f"{media_min:.1f} °C" if np.notna(media_min) else "N/D"
+    max_txt = f"{media_max:.1f} °C" if pd.notna(media_max) else "N/D"
+    min_txt = f"{media_min:.1f} °C" if pd.notna(media_min) else "N/D"
 
     # Dettaglio compatto (a capo ogni 3 giorni piovosi per non allargare il box)
     if rainy_items:
