@@ -58511,16 +58511,16 @@
     {
       "stationID": "IPRATO80",
       "tz": "Europe/Rome",
-      "obsTimeUtc": "2026-12-21T11:45:06Z",
-      "obsTimeLocal": "2026-12-21 12:45:06",
-      "epoch": 1797853506,
+      "obsTimeUtc": "2026-12-21T10:45:06Z",
+      "obsTimeLocal": "2026-12-21 11:45:06",
+      "epoch": 1797849906,
       "lat": 43.867849,
       "lon": 11.042297,
       "solarRadiationHigh": null,
       "uvHigh": null,
-      "winddirAvg": 240,
+      "winddirAvg": 237,
       "humidityHigh": 99.0,
-      "humidityLow": 98.0,
+      "humidityLow": 99.0,
       "humidityAvg": 99.0,
       "qcStatus": 1,
       "metric": {
@@ -58532,7 +58532,7 @@
         "windspeedAvg": 0.2,
         "windgustHigh": 11.4,
         "windgustLow": 0.0,
-        "windgustAvg": 0.3,
+        "windgustAvg": 0.2,
         "dewptHigh": 10.0,
         "dewptLow": 7.9,
         "dewptAvg": 9.0,
@@ -58544,9 +58544,9 @@
         "heatindexAvg": 9.1,
         "pressureMax": 1006.77,
         "pressureMin": 1004.06,
-        "pressureTrend": 0.08,
+        "pressureTrend": 0.09,
         "precipRate": 5.59,
-        "precipTotal": 16.76
+        "precipTotal": 16.26
       }
     }
   ]
