@@ -2,3 +2,4 @@ requests
 folium
 jinja2
 shapely
+cartopy
