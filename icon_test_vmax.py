@@ -733,7 +733,7 @@ def main() -> None:
         f"Run: {run_str}  |  {valid_line}  |  Picco Italia: {max_italia:.1f} km/h{peak_dir_str}",
         ha="center",
         va="top",
-        fontsize=9.2,
+        fontsize=13.5,
         color="#475569",
     )
 
