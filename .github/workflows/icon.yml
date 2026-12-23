@@ -5,6 +5,8 @@ on:
     # 08:00, 11:00, 17:00 UTC (corrispondono a 09:00, 12:00, 18:00 CET)
     - cron: "0 8,11,17 * * *"
   workflow_dispatch: {}
+  repository_dispatch:
+    types: [aggiorna mappe ICON]
 
 permissions:
   contents: write
