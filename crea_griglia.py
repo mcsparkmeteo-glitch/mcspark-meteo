@@ -51,7 +51,7 @@ def main():
             continue
         url = f"{quote(percorso.relative_to(RADICE).as_posix())}?v={versione}"
         schede.append(
-            f'<figure><a href="{url}" target="_blank" rel="noopener">'
+            f'<figure><a href="{url}">'
             f'<img src="{url}" alt="{escape(titolo)}" loading="lazy"></a>'
             f"<figcaption><strong>{escape(titolo)}</strong><br>{escape(testo)}"
             "</figcaption></figure>"
@@ -75,13 +75,55 @@ def main():
   figure {{ margin: 0; }}
   img {{ width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; }}
   figcaption {{ text-align: center; font-size: 12px; line-height: 1.4; }}
+  #zoom {{ display: none; position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.9);
+          cursor: zoom-out; }}
+  #zoom img {{ position: absolute; inset: 0; margin: auto; width: 100%; height: 100%;
+              aspect-ratio: auto; background: none; }}
+  #zoom span {{ position: absolute; right: 8px; top: 4px; font-size: 34px; z-index: 1; }}
+  #zoom.incorporato {{ position: absolute; bottom: auto; }}
+  #zoom.incorporato img {{ inset: auto; left: 0; height: auto; }}
 </style>
 </head>
 <body>
-<p>Ultima elaborazione: {adesso:%d/%m/%Y alle %H:%M} (ora italiana). Tocca una mappa per ingrandirla.</p>
+<p>Ultima elaborazione: {adesso:%d/%m/%Y alle %H:%M} (ora italiana). Tocca una mappa per ingrandirla, toccala di nuovo per chiuderla.</p>
 <div class="griglia">
 {chr(10).join(schede)}
 </div>
+<div id="zoom" role="dialog" aria-label="Mappa ingrandita"><span>&times;</span><img alt=""></div>
+<script>
+(function () {{
+  var zoom = document.getElementById("zoom");
+  var grande = zoom.querySelector("img");
+  var croce = zoom.querySelector("span");
+  var incorporato = window.self !== window.top;
+  if (incorporato) zoom.classList.add("incorporato");
+
+  document.querySelectorAll(".griglia a").forEach(function (link) {{
+    link.addEventListener("click", function (e) {{
+      e.preventDefault();
+      var alto = link.getBoundingClientRect().top + window.scrollY;
+      grande.onload = function () {{
+        if (!incorporato) return;
+        // Dentro WordPress: la mappa compare all'altezza di quella toccata
+        var pagina = document.documentElement.scrollHeight;
+        zoom.style.height = pagina + "px";
+        var top = Math.max(0, Math.min(alto, pagina - grande.offsetHeight));
+        grande.style.top = top + "px";
+        croce.style.top = top + "px";
+        croce.style.color = "#000";
+      }};
+      grande.removeAttribute("src");
+      grande.src = link.href;
+      grande.alt = link.querySelector("img").alt;
+      zoom.style.display = "block";
+    }});
+  }});
+
+  function chiudi() {{ zoom.style.display = "none"; zoom.style.height = ""; }}
+  zoom.addEventListener("click", chiudi);
+  document.addEventListener("keydown", function (e) {{ if (e.key === "Escape") chiudi(); }});
+}})();
+</script>
 </body>
 </html>
 """

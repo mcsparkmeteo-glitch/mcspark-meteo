@@ -993,9 +993,9 @@ def _render_map(
         title_sub,
         ha="center",
         va="top",
-        fontsize=11.5,
+        fontsize=14,
         fontweight="bold",
-        color="#1e293b",
+        color="#000000",
     )
     peak_txt = (
         f"{peak_val:.1f} {unit_str} a ({lat_peak:.2f}°N, {lon_peak:.2f}°E)"
@@ -1004,17 +1004,19 @@ def _render_map(
     )
     header_meta = f"Run: {active_run}"
     if validity_txt:
-        header_meta += f"  |  Valida: {validity_txt}"
-    header_meta += f"  |  Estremo IT: {peak_txt}"
+        header_meta += f"\nValida: {validity_txt}"
+    header_meta += f"\nEstremo IT: {peak_txt}"
 
     fig.text(
         0.50,
-        0.892,
+        0.896,
         header_meta,
         ha="center",
         va="top",
-        fontsize=8.8,
-        color="#475569",
+        fontsize=13,
+        fontweight="bold",
+        linespacing=1.3,
+        color="#000000",
     )
 
     logo_candidates = [

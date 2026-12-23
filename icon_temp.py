@@ -778,15 +778,15 @@ def _render_map(
         title_sub,
         ha="center",
         va="top",
-        fontsize=11.5,
+        fontsize=14,
         fontweight="bold",
-        color="#1e293b",
+        color="#000000",
     )
 
     header_parts = [_format_run_label(active_run)]
     if validity_txt:
         header_parts.append(f"Valida: {validity_txt}")
-    header_line1 = "  |  ".join(header_parts)
+    header_line1 = "\n".join(header_parts)
     header_meta = f"{header_line1}\n{peak_txt}" if peak_txt else header_line1
 
     fig.text(
@@ -795,9 +795,10 @@ def _render_map(
         header_meta,
         ha="center",
         va="top",
-        fontsize=8.6,
-        linespacing=1.35,
-        color="#475569",
+        fontsize=13,
+        fontweight="bold",
+        linespacing=1.3,
+        color="#000000",
     )
 
     logo_candidates = [
