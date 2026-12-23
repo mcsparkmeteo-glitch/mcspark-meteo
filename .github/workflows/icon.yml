@@ -1,9 +1,7 @@
 name: Aggiorna mappe ICON
 
 on:
-  schedule:
-    # 08:00, 11:00, 17:00 UTC (corrispondono a 09:00, 12:00, 18:00 CET)
-    - cron: "0 8,11,17 * * *"
+  
   workflow_dispatch: {}
   repository_dispatch:
     types: [aggiorna mappe ICON]
@@ -42,6 +40,9 @@ jobs:
           python icon_test_neve.py
           python icon_test_vmax.py
           python prev_mare.py
+
+      - name: Crea pagina griglia
+        run: python crea_griglia.py
 
       - name: Commit e push output aggiornati
         run: |
