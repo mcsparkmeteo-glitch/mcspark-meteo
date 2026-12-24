@@ -242,13 +242,13 @@ def render_map(json_file: Path, out_dir: Path, hours: int, dpi: int, use_time_fi
     else:
         window = f"prime {hours} ore del file"
     ax.set_title(
-        f"Mari italiani — Moto ondoso, picco {window}\nDati: Open-Meteo Marine",
+        f"Mari italiani — Moto ondoso\nPicco {window}\nDati: Open-Meteo Marine",
         fontsize=12.5, fontweight="bold", pad=12,
     )
 
     # Intestazione e logo, come nelle altre mappe McSpark
     ax.annotate(
-        "McSpark Meteo", xy=(0.5, 1.0), xytext=(0, 52),
+        "McSpark Meteo", xy=(0.5, 1.0), xytext=(0, 70),
         xycoords="axes fraction", textcoords="offset points",
         ha="center", va="bottom", fontsize=16, fontweight="bold", color="#0f172a",
     )
