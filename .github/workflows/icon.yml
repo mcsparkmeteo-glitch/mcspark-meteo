@@ -48,6 +48,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r -q --cached --ignore-unmatch dati_icon2i grib_cache grib_cache_rain grib_cache_snow grib_cache_temp
           git add -A
           if git diff --staged --quiet; then
             echo "Nessun file nuovo o modificato."
