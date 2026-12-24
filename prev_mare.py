@@ -246,6 +246,26 @@ def render_map(json_file: Path, out_dir: Path, hours: int, dpi: int, use_time_fi
         fontsize=12.5, fontweight="bold", pad=12,
     )
 
+    # Intestazione e logo, come nelle altre mappe McSpark
+    ax.annotate(
+        "McSpark Meteo", xy=(0.5, 1.0), xytext=(0, 52),
+        xycoords="axes fraction", textcoords="offset points",
+        ha="center", va="bottom", fontsize=16, fontweight="bold", color="#0f172a",
+    )
+    logo_path = Path(__file__).resolve().parent / "logo.jpg"
+    if logo_path.exists():
+        fig.canvas.draw()  # serve per conoscere la posizione finale della mappa
+        logo = plt.imread(str(logo_path))
+        alto = 0.095
+        largo = alto * fig.get_figheight() / fig.get_figwidth() * logo.shape[1] / logo.shape[0]
+        sopra = ax.get_position().y1
+        destra = cbar.ax.get_position().x1 + 0.04
+        logo_ax = fig.add_axes([destra - largo, sopra + 0.015, largo, alto])
+        logo_ax.imshow(logo)
+        logo_ax.axis("off")
+    else:
+        print("ATTENZIONE: logo.jpg non trovato")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     out_png = out_dir / f"{json_file.stem}_mappa_{hours}h.png"
     plt.savefig(out_png, dpi=dpi, bbox_inches="tight")
