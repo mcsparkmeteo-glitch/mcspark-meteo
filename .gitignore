@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+grib_cache*/
+dati_icon2i/
