@@ -585,7 +585,7 @@ def crea_video(pioggia, nubi, run, inizio_utc, fine_utc, sfondo, linee):
     h0 = (inizio_utc - run).total_seconds() / 3600
     durata = (fine_utc - inizio_utc).total_seconds() / 3600   # 24 (23 o 25 al cambio d'ora)
     totale = int(durata * FRAME_PER_ORA) + 1
-    with imageio.get_writer(OUTPUT_MP4, fps=FPS, codec="libx264", quality=8,
+    with imageio.get_writer(OUTPUT_MP4, fps=FPS, codec="libx264", quality=5,
                             macro_block_size=2) as video:
         for n in range(totale):
             ora = h0 + n / FRAME_PER_ORA
