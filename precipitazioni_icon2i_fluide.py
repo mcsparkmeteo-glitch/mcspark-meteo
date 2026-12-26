@@ -40,7 +40,7 @@ ITALY_TZ = ZoneInfo("Europe/Rome")
 BASE_DIR = Path(__file__).resolve().parent
 ICON2I_DATA_DIR = BASE_DIR / "dati_icon2i"
 LOGO_FILE = BASE_DIR / "logo.jpg"
-OUTPUT_MP4 = BASE_DIR / "McSpark_Meteo_ICON2I_Fluido_24h.mp4"
+OUTPUT_MP4 = BASE_DIR / "McSpark_Meteo_ICON2I_Precipitazioni_24h_Italia.mp4"
 
 METEOHUB_DATASET_ID = "ICON_2I_SURFACE_PRESSURE_LEVELS"
 METEOHUB_OPENDATA_URL = (
